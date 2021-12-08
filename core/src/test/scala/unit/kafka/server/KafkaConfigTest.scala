@@ -681,6 +681,7 @@ class KafkaConfigTest {
         case KafkaConfig.LogRetentionTimeHoursProp => assertPropertyInvalid(baseProperties, name, "not_a_number", "0")
 
         case KafkaConfig.LogRetentionBytesProp => assertPropertyInvalid(baseProperties, name, "not_a_number")
+        case KafkaConfig.LogRetentionTotalBytesProp => assertPropertyInvalid(baseProperties, name, "not_a_number")
         case KafkaConfig.LogCleanupIntervalMsProp => assertPropertyInvalid(baseProperties, name, "not_a_number", "0")
         case KafkaConfig.LogCleanupPolicyProp => assertPropertyInvalid(baseProperties, name, "unknown_policy", "0")
         case KafkaConfig.LogCleanerIoMaxBytesPerSecondProp => assertPropertyInvalid(baseProperties, name, "not_a_number")
@@ -896,6 +897,8 @@ class KafkaConfigTest {
           assertDynamic(kafkaConfigProp, true, () => config.logPreAllocateEnable)
         case LogConfig.RetentionBytesProp =>
           assertDynamic(kafkaConfigProp, 10011L, () => config.logRetentionBytes)
+        case LogConfig.RetentionTotalBytesProp =>
+          assertDynamic(kafkaConfigProp, 10011L, () => config.logRetentionTotalBytes)
         case LogConfig.RetentionMsProp =>
           assertDynamic(kafkaConfigProp, 10012L, () => config.logRetentionTimeMillis)
         case LogConfig.SegmentIndexBytesProp =>
