@@ -6,7 +6,7 @@ ARCH=amd64
 #amd64/arm64
 
 
-buildx: preBuildx
+buildx: clean preBuildx
 	@echo "it will buildx multiarch docker image"
 	docker buildx build --no-cache --platform 'linux/arm64,linux/amd64'  -t $(REPO):$(TAG) -f Dockerfile --build-arg kafka_version=${KAFKA_VERSION} --build-arg scala_version=${SCALA_VERSION} ./ --push
 
@@ -20,3 +20,7 @@ preBuildx: compileAndTgzKafka
 compileAndTgzKafka:
 	@echo "Compile Kafka Code and tgz "
 	./gradlew -PscalaVersion=$(SCALA_VERSION) releaseTarGz
+
+clean:
+	rm -rf kafka-$(KAFKA_VERSION)
+	./gradlew clean
