@@ -12,10 +12,8 @@ buildx: preBuildx
 
 preBuildx: compileAndTgzKafka
 	@echo "The preparation of the image"
-	if [ ! -d core/build/distributions ]; then
-		echo "no compile kafka" && exit 1;
-	fi
-	mkdir kafka-$(KAFKA_VERSION)
+	if [ ! -d core/build/distributions ]; then echo "no compile kafka" && exit 1; fi
+	if [ ! -d kafka-$(KAFKA_VERSION) ]; then mkdir kafka-$(KAFKA_VERSION); fi
 	tar -zxvf kafka_$(SCALA_VERSION)-$(KAFKA_VERSION)-SNAPSHOT.tgz -C kafka-$(KAFKA_VERSION)
 	chmod 777 -R kafka-$(KAFKA_VERSION) rootfs prebuildfs
 
