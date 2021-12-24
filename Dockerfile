@@ -1,4 +1,4 @@
-FROM image.cestc.cn/baseos/java:1.8.0-0.0.2-centos8.4.2105-0.0.1
+FROM image.cestc.cn/baseos/java:1.8.0-0.0.3-centos8.4.2105-0.0.1
 LABEL maintainer "wubing <wubing@cestc.cn>"
 ARG kafka_version=2.8.2
 ARG scala_version=2.13
