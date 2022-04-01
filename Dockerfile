@@ -1,14 +1,14 @@
 FROM image.cestc.cn/baseos/java:1.8.0-0.0.3-centos8.4.2105-0.0.1
-LABEL maintainer "wubing <wubing@cestc.cn>"
+LABEL maintainer ="wubing <wubing@cestc.cn>"
 ARG kafka_version=2.8.2
 ARG scala_version=2.13
-LABEL maintainer "Bitnami <containers@bitnami.com>"
-
+LABEL maintainer = "Bitnami <containers@bitnami.com>"
+COPY certs /
 COPY prebuildfs /
 COPY rootfs /
 
 # Install required system packages and dependencies
-RUN dnf install -y --nodocs  socat \
+RUN dnf install -y --nodocs  socat openssl \
     && dnf clean all
 
 COPY kafka-${kafka_version}/kafka_${scala_version}-${kafka_version}-SNAPSHOT /opt/bitnami/kafka
