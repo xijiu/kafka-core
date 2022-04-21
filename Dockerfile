@@ -8,7 +8,7 @@ COPY prebuildfs /
 COPY rootfs /
 
 # Install required system packages and dependencies
-RUN dnf install -y --nodocs  socat openssl \
+RUN dnf install -y --nodocs  socat openssl nc\
     && dnf clean all
 
 COPY kafka-${kafka_version}/kafka_${scala_version}-${kafka_version}-SNAPSHOT /opt/bitnami/kafka
