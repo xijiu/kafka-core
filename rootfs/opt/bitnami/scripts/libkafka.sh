@@ -1,5 +1,6 @@
 #!/bin/bash
 #
+#
 # Bitnami Kafka library
 
 # shellcheck disable=SC1090,SC1091
