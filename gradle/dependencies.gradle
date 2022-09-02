@@ -75,7 +75,7 @@ versions += [
   jline: "3.12.1",
   jmh: "1.27",
   hamcrest: "2.2",
-  log4j: "2.13.2",
+  log4j: "2.18.0",
   scalaLogging: "3.9.2",
   jaxb: "2.3.0",
   jaxrs: "2.1.1",
