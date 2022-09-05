@@ -1,6 +1,6 @@
 REPO?=image.cestc.cn/cmq/kafka
 KAFKA_VERSION:=2.8.2
-SCALA_VERSION:=2.13
+SCALA_VERSION:=2.12
 TAG:=${KAFKA_VERSION}-latest
 ARCH=amd64
 #amd64/arm64
