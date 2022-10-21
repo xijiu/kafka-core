@@ -194,6 +194,7 @@ public class MirrorSourceConnector extends SourceConnector {
         Set<String> topics = listTopics(sourceAdminClient).stream()
             .filter(this::shouldReplicateTopic)
             .collect(Collectors.toSet());
+        log.info("source topics: {}", topics);
         return describeTopics(sourceAdminClient, topics).stream()
             .flatMap(MirrorSourceConnector::expandTopicDescription)
             .collect(Collectors.toList());
@@ -473,8 +474,10 @@ public class MirrorSourceConnector extends SourceConnector {
     }
 
     boolean shouldReplicateTopic(String topic) {
-        return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))
-            && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
+        return (topicFilter.shouldReplicateTopic(topic))
+                && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
+//        return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))
+//            && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
     }
 
     boolean shouldReplicateAcl(AclBinding aclBinding) {
