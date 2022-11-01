@@ -29,8 +29,8 @@ START_COMMAND=("$KAFKA_HOME/bin/kafka-server-start.sh" "${flags[@]}" "$@")
 
 info "** Starting Kafka **"
 KAFKA_COMMAND="${START_COMMAND[@]}"
-if am_i_root; then
-    exec runuser -l "$KAFKA_DAEMON_USER" -c "${KAFKA_COMMAND}"
-else
+#if am_i_root; then
+#    exec runuser -l "$KAFKA_DAEMON_USER" -c "${KAFKA_COMMAND}"
+#else
     exec "${START_COMMAND[@]}"
-fi
+#fi
