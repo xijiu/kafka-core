@@ -21,7 +21,6 @@ import java.io._
 import java.nio.file.Files
 import java.util.concurrent._
 import java.util.concurrent.atomic.AtomicInteger
-
 import kafka.metrics.KafkaMetricsGroup
 import kafka.server.checkpoints.OffsetCheckpointFile
 import kafka.server.metadata.ConfigRepository
@@ -32,7 +31,7 @@ import org.apache.kafka.common.utils.Time
 import org.apache.kafka.common.errors.{KafkaStorageException, LogDirNotFoundException}
 
 import scala.jdk.CollectionConverters._
-import scala.collection._
+import scala.collection.{Map, _}
 import scala.collection.mutable.ArrayBuffer
 import scala.util.{Failure, Success, Try}
 import kafka.utils.Implicits._
@@ -1064,14 +1063,20 @@ class LogManager(logDirs: Seq[File],
     }
   }
 
+  private def cleanAllLogForSingleDisk(): Int = {
+    var totalSegmentsDeleted = 0
+    logsByDir.values.foreach{ logs =>
+      totalSegmentsDeleted += cleanLogSegmentsToFreeSpaceForDisk(logs)
+    }
+    totalSegmentsDeleted
+  }
   /**
-   *  从每个物理磁盘删除最旧的段(跨越所有日志)；
+   *  计算单个磁盘需要删除最旧的段；
    *  返回计划删除的段数；
    */
-  private def cleanupSegmentsToMaintainFreeSpace(): Int = {
+  private def cleanLogSegmentsToFreeSpaceForDisk(logs: Map[TopicPartition, Log]): Int = {
     if(initialDefaultConfig.retentionTotalSize == -1)
       return 0
-
     var totalSegmentsDeleted = 0
     var totalSizeDeleted = 0L
     var totalSize = 0L
@@ -1080,7 +1085,7 @@ class LogManager(logDirs: Seq[File],
     var totalUpReverseNumber = 0L
 
     // 统计目录总占用大小
-    currentLogs.values.foreach{ log =>
+    logs.values.foreach{ log =>
       if (!log.config.compact) {
         totalSize += log.size
         totalNumber += 1
@@ -1093,14 +1098,15 @@ class LogManager(logDirs: Seq[File],
       return 0
     }
 
-    // 计算分区保留水位
+    // 计算分区的平均保留水位，不考虑设置压缩的topic
     var reservesSize = initialDefaultConfig.retentionTotalSize / totalNumber
     if (reservesSize < initialDefaultConfig.segmentSize) {
       reservesSize = initialDefaultConfig.segmentSize.longValue()
     }
 
     // 计算保留水位上数据
-    currentLogs.values.foreach{ log =>
+    // 只计算超过平均缓存大小的topicPartition
+    logs.values.foreach{ log =>
       if (!log.config.compact && log.size > reservesSize) {
         totalUpReverseSize += log.size
         totalUpReverseNumber += 1
@@ -1110,27 +1116,27 @@ class LogManager(logDirs: Seq[File],
       return 0
     }
 
-    // 计算保留水位上平均保留size
+    // 计算保留水位上平均保留size， diff为存储超出部分大小
     val upReverseDiff = totalUpReverseSize - diff
     val upReverseReservesSize = upReverseDiff / totalUpReverseNumber
 
-    // 计算每个分区待删除的大小
+    // 计算每个分区待删除的大小，只考虑topicPartition目录大于平均保留水位的存储目录
     val bytesToDeleteByLog = mutable.Map.empty[String, Long]
-    for(log <- currentLogs.values) {
+    for(log <- logs.values) {
       if (!log.config.compact) {
-          val partitionDiff = log.size - upReverseReservesSize
-          if(partitionDiff > 0) {
-            bytesToDeleteByLog += ((log.name, partitionDiff))
-            info("Reserves size matches or exceeds log.retention.total.bytes" +
-              " (%d/%d) on log %s. Oldest segments will be deleted.".format(
-                partitionDiff, initialDefaultConfig.retentionTotalSize, log.name))
-          }
+        val partitionDiff = log.size - upReverseReservesSize
+        if(partitionDiff > 0) {
+          bytesToDeleteByLog += ((log.name, partitionDiff))
+          info("Reserves size matches or exceeds log.retention.total.bytes" +
+            " (%d/%d) on log %s. Oldest segments will be deleted.".format(
+              partitionDiff, initialDefaultConfig.retentionTotalSize, log.name))
+        }
       }
     }
     // 计算待删除的segment列表
     type LogAndSegmentArray = mutable.ArrayBuffer[Tuple2[Log, LogSegment]]
     val logsAndSegmentsByDisk = mutable.Map.empty[String, LogAndSegmentArray]
-    for(log <- allLogs; if !log.config.compact) {
+    for(log <- logs.values; if !log.config.compact) {
       if (bytesToDeleteByLog.contains(log.name)) {
         val bytesToDelete = bytesToDeleteByLog(log.name)
         if(bytesToDelete > 0) {
@@ -1157,10 +1163,109 @@ class LogManager(logDirs: Seq[File],
     }
 
     info("Delete %d segments for size %d byte and %d/%d bytes are reserves".format(
-        totalSegmentsDeleted, totalSizeDeleted, totalSize - totalSizeDeleted, initialDefaultConfig.retentionTotalSize))
+      totalSegmentsDeleted, totalSizeDeleted, totalSize - totalSizeDeleted, initialDefaultConfig.retentionTotalSize))
 
     totalSegmentsDeleted
   }
+
+  /**
+   *  从每个物理磁盘删除最旧的段(跨越所有日志)；
+   *  返回计划删除的段数；
+   */
+//  private def cleanupSegmentsToMaintainFreeSpace(): Int = {
+//    if(initialDefaultConfig.retentionTotalSize == -1)
+//      return 0
+//
+//    var totalSegmentsDeleted = 0
+//    var totalSizeDeleted = 0L
+//    var totalSize = 0L
+//    var totalNumber = 0L
+//    var totalUpReverseSize = 0L
+//    var totalUpReverseNumber = 0L
+//
+//    // 统计目录总占用大小
+//    currentLogs.values.foreach{ log =>
+//      if (!log.config.compact) {
+//        totalSize += log.size
+//        totalNumber += 1
+//      }
+//    }
+//
+//    // 判断是否需要执行清理
+//    val diff = totalSize - initialDefaultConfig.retentionTotalSize
+//    if (diff <= 0) {
+//      return 0
+//    }
+//
+//    // 计算分区的平均保留水位，不考虑设置压缩的topic
+//    var reservesSize = initialDefaultConfig.retentionTotalSize / totalNumber
+//    if (reservesSize < initialDefaultConfig.segmentSize) {
+//      reservesSize = initialDefaultConfig.segmentSize.longValue()
+//    }
+//
+//    // 计算保留水位上数据
+//    // 只计算超过平均缓存大小的topicPartition
+//    currentLogs.values.foreach{ log =>
+//      if (!log.config.compact && log.size > reservesSize) {
+//        totalUpReverseSize += log.size
+//        totalUpReverseNumber += 1
+//      }
+//    }
+//    if (totalUpReverseNumber <= 0) {
+//      return 0
+//    }
+//
+//    // 计算保留水位上平均保留size， diff为存储超出部分大小
+//    val upReverseDiff = totalUpReverseSize - diff
+//    val upReverseReservesSize = upReverseDiff / totalUpReverseNumber
+//
+//    // 计算每个分区待删除的大小，只考虑topicPartition目录大于平均保留水位的存储目录
+//    val bytesToDeleteByLog = mutable.Map.empty[String, Long]
+//    for(log <- currentLogs.values) {
+//      if (!log.config.compact) {
+//          val partitionDiff = log.size - upReverseReservesSize
+//          if(partitionDiff > 0) {
+//            bytesToDeleteByLog += ((log.name, partitionDiff))
+//            info("Reserves size matches or exceeds log.retention.total.bytes" +
+//              " (%d/%d) on log %s. Oldest segments will be deleted.".format(
+//                partitionDiff, initialDefaultConfig.retentionTotalSize, log.name))
+//          }
+//      }
+//    }
+//    // 计算待删除的segment列表
+//    type LogAndSegmentArray = mutable.ArrayBuffer[Tuple2[Log, LogSegment]]
+//    val logsAndSegmentsByDisk = mutable.Map.empty[String, LogAndSegmentArray]
+//    for(log <- allLogs; if !log.config.compact) {
+//      if (bytesToDeleteByLog.contains(log.name)) {
+//        val bytesToDelete = bytesToDeleteByLog(log.name)
+//        if(bytesToDelete > 0) {
+//          val logAndSegmentArray = logsAndSegmentsByDisk.getOrElseUpdate(
+//            log.name, new LogAndSegmentArray)
+//          logAndSegmentArray ++= (for (segment <- log.logSegments) yield (log, segment))
+//        }
+//      }
+//    }
+//
+//    // 从上面筛选出来的日志记录中删除数据
+//    for((fileStoreName, logAndSegmentArray) <- logsAndSegmentsByDisk) {
+//      var bytesToDelete = bytesToDeleteByLog(fileStoreName)
+//      val sortedArray = logAndSegmentArray.sortWith((s1, s2) => s1._2.lastModified < s2._2.lastModified)
+//      for((log, segment) <- sortedArray; if bytesToDelete > 0) {
+//        val size = segment.size
+//        val segmentsDeleted = log.deletePartOneSegment(segment.baseOffset)
+//        if(segmentsDeleted > 0) {
+//          bytesToDelete -= size
+//          totalSizeDeleted += size
+//          totalSegmentsDeleted += segmentsDeleted
+//        }
+//      }
+//    }
+//
+//    info("Delete %d segments for size %d byte and %d/%d bytes are reserves".format(
+//        totalSegmentsDeleted, totalSizeDeleted, totalSize - totalSizeDeleted, initialDefaultConfig.retentionTotalSize))
+//
+//    totalSegmentsDeleted
+//  }
 
   /**
    * Delete any eligible logs. Return the number of segments deleted.
@@ -1202,7 +1307,7 @@ class LogManager(logDirs: Seq[File],
       }
     }
 
-    total += cleanupSegmentsToMaintainFreeSpace()
+    total += cleanAllLogForSingleDisk()
     debug(s"Log cleanup completed. $total files deleted in " +
       (time.milliseconds - startMs) / 1000 + " seconds\n")
     debug(s"Log cleanup completed. $total files deleted in " +
