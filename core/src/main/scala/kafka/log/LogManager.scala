@@ -1147,7 +1147,7 @@ class LogManager(logDirs: Seq[File],
     // 计算待删除的segment列表
     type LogAndSegmentArray = mutable.ArrayBuffer[Tuple2[Log, LogSegment]]
     val logsAndSegmentsByDisk = mutable.Map.empty[String, LogAndSegmentArray]
-    for(log <- logs.values; if !log.config.compact && log.name.contains("__consumer_offsets") ) {
+    for(log <- logs.values; if !log.config.compact && !log.name.contains("__consumer_offsets") ) {
       if (bytesToDeleteByLog.contains(log.name)) {
         val bytesToDelete = bytesToDeleteByLog(log.name)
         if(bytesToDelete > 0) {
