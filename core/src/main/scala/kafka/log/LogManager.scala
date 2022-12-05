@@ -1083,12 +1083,23 @@ class LogManager(logDirs: Seq[File],
     var totalNumber = 0L
     var totalUpReverseSize = 0L
     var totalUpReverseNumber = 0L
-
-    // 统计目录总占用大小
+    var totalSmallDirSize = 0L
+    var totalSmallDirNum = 0L
+    var totalLargeDirSize = 0L
+    var totalLargeDirNum = 0L
+    // 统计目录总占用大小以及大于或小于segmentSize的占用大小
     logs.values.foreach{ log =>
       if (!log.config.compact) {
         totalSize += log.size
         totalNumber += 1
+        if (log.size <= initialDefaultConfig.segmentSize) {
+          totalSmallDirSize += log.size
+          totalSmallDirNum += 1
+        }
+        else {
+          totalLargeDirSize += log.size
+          totalLargeDirNum += 1
+        }
       }
     }
 
@@ -1099,7 +1110,7 @@ class LogManager(logDirs: Seq[File],
     }
 
     // 计算分区的平均保留水位，不考虑设置压缩的topic
-    var reservesSize = initialDefaultConfig.retentionTotalSize / totalNumber
+    var reservesSize = (initialDefaultConfig.retentionTotalSize - totalSmallDirSize) / totalLargeDirNum
     if (reservesSize < initialDefaultConfig.segmentSize) {
       reservesSize = initialDefaultConfig.segmentSize.longValue()
     }
@@ -1136,7 +1147,7 @@ class LogManager(logDirs: Seq[File],
     // 计算待删除的segment列表
     type LogAndSegmentArray = mutable.ArrayBuffer[Tuple2[Log, LogSegment]]
     val logsAndSegmentsByDisk = mutable.Map.empty[String, LogAndSegmentArray]
-    for(log <- logs.values; if !log.config.compact) {
+    for(log <- logs.values; if !log.config.compact && log.name.contains("__consumer_offsets") ) {
       if (bytesToDeleteByLog.contains(log.name)) {
         val bytesToDelete = bytesToDeleteByLog(log.name)
         if(bytesToDelete > 0) {
