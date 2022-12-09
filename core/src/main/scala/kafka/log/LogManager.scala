@@ -1087,12 +1087,13 @@ class LogManager(logDirs: Seq[File],
     var totalSmallDirNum = 0L
     var totalLargeDirSize = 0L
     var totalLargeDirNum = 0L
+    val redundancySize = 100 * 1024 * 1024
     // 统计目录总占用大小以及大于或小于segmentSize的占用大小
     logs.values.foreach{ log =>
       if (!log.config.compact) {
         totalSize += log.size
         totalNumber += 1
-        if (log.size <= initialDefaultConfig.segmentSize) {
+        if (log.size <= initialDefaultConfig.segmentSize + redundancySize) {
           totalSmallDirSize += log.size
           totalSmallDirNum += 1
         }
@@ -1111,8 +1112,8 @@ class LogManager(logDirs: Seq[File],
 
     // 计算分区的平均保留水位，不考虑设置压缩的topic
     var reservesSize = (initialDefaultConfig.retentionTotalSize - totalSmallDirSize) / totalLargeDirNum
-    if (reservesSize < initialDefaultConfig.segmentSize) {
-      reservesSize = initialDefaultConfig.segmentSize.longValue()
+    if (reservesSize < initialDefaultConfig.segmentSize + redundancySize) {
+      reservesSize = initialDefaultConfig.segmentSize.longValue() + redundancySize
     }
 
     // 计算保留水位上数据
