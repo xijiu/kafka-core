@@ -23,7 +23,7 @@
 // and not the version installed on the machine running the task.
 // Read more about the wrapper here: https://docs.gradle.org/current/userguide/gradle_wrapper.html
 wrapper {
-    gradleVersion = project.gradleVersion
+//    gradleVersion = project.gradleVersion
     distributionType = Wrapper.DistributionType.ALL
 }
 

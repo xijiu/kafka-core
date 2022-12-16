@@ -61,13 +61,13 @@ versions += [
   bcpkix: "1.66",
   checkstyle: "8.36.2",
   commonsCli: "1.4",
-  gradle: "6.8.1",
+//  gradle: "6.8.1",
   gradleVersionsPlugin: "0.36.0",
   grgit: "4.1.1",
   httpclient: "4.5.13",
   easymock: "4.2",
-  jackson: "2.10.5",
-  jacksonDatabind: "2.10.5.1",
+  jackson: "2.13.2",
+  jacksonDatabind: "2.13.2.1",
   jacoco: "0.8.5",
   javassist: "3.27.0-GA",
   jetty: "9.4.48.v20220622",
@@ -199,5 +199,6 @@ libs += [
   jfreechart: "jfreechart:jfreechart:$versions.jfreechart",
   mavenArtifact: "org.apache.maven:maven-artifact:$versions.mavenArtifact",
   zstd: "com.github.luben:zstd-jni:$versions.zstd",
-  httpclient: "org.apache.httpcomponents:httpclient:$versions.httpclient"
+  httpclient: "org.apache.httpcomponents:httpclient:$versions.httpclient",
+  slf4jSimple:"org.slf4j:slf4j-simple:$versions.slf4j"
 ]

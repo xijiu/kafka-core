@@ -283,6 +283,54 @@ class LogManagerTest {
   }
 
   /**
+   * 测试基于目录总容量删除策略
+   */
+  @Test
+  def testCleanupSegmentsToMaintainFreeSpace(): Unit = {
+    val setSize = TestUtils.singletonRecords("test".getBytes()).sizeInBytes
+    logManager.shutdown()
+    val configRepository = new CachedConfigRepository
+    val segmentBytes = 10 * setSize
+    configRepository.setTopicConfig(name, LogConfig.SegmentBytesProp, segmentBytes.toString)
+
+    val default = logConfig
+    default.retentionTotalSize = (5L * 10L * setSize + 10L)
+    logManager = createLogManager(configRepository = configRepository, defaultConfig = default)
+    logManager.startup(Set.empty)
+
+    // create a log
+    val log = logManager.getOrCreateLog(new TopicPartition(name, 0))
+    var offset = 0L
+
+    // add a bunch of messages that should be larger than the retentionSize
+    val numMessages = 200
+    for (_ <- 0 until numMessages) {
+      val set = TestUtils.singletonRecords("test".getBytes())
+      val info = log.appendAsLeader(set, leaderEpoch = 0)
+      offset = info.firstOffset.get.messageOffset
+    }
+
+    log.updateHighWatermark(log.logEndOffset)
+    assertEquals(numMessages * setSize / segmentBytes, log.numberOfSegments, "Check we have the expected number of segments.")
+
+    // this cleanup shouldn't find any expired segments but should delete some to reduce size
+    val numEpoch = 14
+    for (i <- 1 until numEpoch) {
+      time.sleep(logManager.InitialTaskDelayMs)
+    }
+    assertEquals(5, log.numberOfSegments, "Now there should be exactly 5 segments")
+    time.sleep(log.config.fileDeleteDelayMs + 1)
+
+    // there should be a log file, two indexes (the txn index is created lazily),
+    // and a producer snapshot file per segment, and the leader epoch checkpoint.
+    assertEquals(log.numberOfSegments * 4 + 1, log.dir.list.length, "Files should have been deleted")
+    assertEquals(0, readLog(log, offset + 1).records.sizeInBytes, "Should get empty fetch off new log.")
+    assertThrows(classOf[OffsetOutOfRangeException], () => readLog(log, 0))
+    // log should still be appendable
+    log.appendAsLeader(TestUtils.singletonRecords("test".getBytes()), leaderEpoch = 0)
+  }
+
+  /**
     * Ensures that LogManager doesn't run on logs with cleanup.policy=compact,delete
     * LogCleaner.CleanerThread handles all logs where compaction is enabled.
     */
@@ -421,9 +469,12 @@ class LogManagerTest {
   }
 
   private def createLogManager(logDirs: Seq[File] = Seq(this.logDir),
-                               configRepository: ConfigRepository = new CachedConfigRepository): LogManager = {
+                               configRepository: ConfigRepository = new CachedConfigRepository,
+                               defaultConfig: LogConfig = logConfig,
+                               retentionTotalBytes: Long = -1L): LogManager = {
+    println("config.retentionTotalBytes", retentionTotalBytes)
     TestUtils.createLogManager(
-      defaultConfig = logConfig,
+      defaultConfig = defaultConfig,
       configRepository = configRepository,
       logDirs = logDirs,
       time = this.time)

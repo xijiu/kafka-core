@@ -1,4 +1,4 @@
-/**
+  /**
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
@@ -41,6 +41,7 @@ object Defaults {
   val FlushMs = kafka.server.Defaults.LogFlushSchedulerIntervalMs
   val RetentionSize = kafka.server.Defaults.LogRetentionBytes
   val RetentionMs = kafka.server.Defaults.LogRetentionHours * 60 * 60 * 1000L
+  val RetentionTotalSize = kafka.server.Defaults.LogRetentionTotalBytes
   val MaxMessageSize = kafka.server.Defaults.MessageMaxBytes
   val MaxIndexSize = kafka.server.Defaults.LogIndexSizeMaxBytes
   val IndexInterval = kafka.server.Defaults.LogIndexIntervalBytes
@@ -81,6 +82,7 @@ case class LogConfig(props: java.util.Map[_, _], overriddenConfigs: Set[String] 
   val flushInterval = getLong(LogConfig.FlushMessagesProp)
   val flushMs = getLong(LogConfig.FlushMsProp)
   val retentionSize = getLong(LogConfig.RetentionBytesProp)
+  var retentionTotalSize = getLong(LogConfig.RetentionTotalBytesProp)
   val retentionMs = getLong(LogConfig.RetentionMsProp)
   val maxMessageSize = getInt(LogConfig.MaxMessageBytesProp)
   val indexInterval = getInt(LogConfig.IndexIntervalBytesProp)
@@ -132,6 +134,7 @@ object LogConfig {
   val FlushMessagesProp = TopicConfig.FLUSH_MESSAGES_INTERVAL_CONFIG
   val FlushMsProp = TopicConfig.FLUSH_MS_CONFIG
   val RetentionBytesProp = TopicConfig.RETENTION_BYTES_CONFIG
+  val RetentionTotalBytesProp = TopicConfig.RETENTION_TOTAL_BYTES_CONFIG
   val RetentionMsProp = TopicConfig.RETENTION_MS_CONFIG
   val MaxMessageBytesProp = TopicConfig.MAX_MESSAGE_BYTES_CONFIG
   val IndexIntervalBytesProp = TopicConfig.INDEX_INTERVAL_BYTES_CONFIG
@@ -163,6 +166,7 @@ object LogConfig {
   val FlushIntervalDoc = TopicConfig.FLUSH_MESSAGES_INTERVAL_DOC
   val FlushMsDoc = TopicConfig.FLUSH_MS_DOC
   val RetentionSizeDoc = TopicConfig.RETENTION_BYTES_DOC
+  val RetentionTotalSizeDoc = TopicConfig.RETENTION_TOTAL_BYTES_DOC
   val RetentionMsDoc = TopicConfig.RETENTION_MS_DOC
   val MaxMessageSizeDoc = TopicConfig.MAX_MESSAGE_BYTES_DOC
   val IndexIntervalDoc = TopicConfig.INDEX_INTERVAL_BYTES_DOCS
@@ -261,6 +265,8 @@ object LogConfig {
       // can be negative. See kafka.log.LogManager.cleanupSegmentsToMaintainSize
       .define(RetentionBytesProp, LONG, Defaults.RetentionSize, MEDIUM, RetentionSizeDoc,
         KafkaConfig.LogRetentionBytesProp)
+      .define(RetentionTotalBytesProp, LONG, Defaults.RetentionTotalSize, MEDIUM, RetentionTotalSizeDoc,
+        KafkaConfig.LogRetentionTotalBytesProp)
       // can be negative. See kafka.log.LogManager.cleanupExpiredSegments
       .define(RetentionMsProp, LONG, Defaults.RetentionMs, atLeast(-1), MEDIUM, RetentionMsDoc,
         KafkaConfig.LogRetentionTimeMillisProp)
@@ -365,6 +371,7 @@ object LogConfig {
     FlushMessagesProp -> KafkaConfig.LogFlushIntervalMessagesProp,
     FlushMsProp -> KafkaConfig.LogFlushIntervalMsProp,
     RetentionBytesProp -> KafkaConfig.LogRetentionBytesProp,
+    RetentionTotalBytesProp -> KafkaConfig.LogRetentionTotalBytesProp,
     RetentionMsProp -> KafkaConfig.LogRetentionTimeMillisProp,
     MaxMessageBytesProp -> KafkaConfig.MessageMaxBytesProp,
     IndexIntervalBytesProp -> KafkaConfig.LogIndexIntervalBytesProp,
@@ -400,6 +407,7 @@ object LogConfig {
     logProps.put(FlushMessagesProp, kafkaConfig.logFlushIntervalMessages)
     logProps.put(FlushMsProp, kafkaConfig.logFlushIntervalMs)
     logProps.put(RetentionBytesProp, kafkaConfig.logRetentionBytes)
+    logProps.put(RetentionTotalBytesProp, kafkaConfig.logRetentionTotalBytes)
     logProps.put(RetentionMsProp, kafkaConfig.logRetentionTimeMillis: java.lang.Long)
     logProps.put(MaxMessageBytesProp, kafkaConfig.messageMaxBytes)
     logProps.put(IndexIntervalBytesProp, kafkaConfig.logIndexIntervalBytes)

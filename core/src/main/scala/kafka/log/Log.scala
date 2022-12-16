@@ -1945,6 +1945,18 @@ class Log(@volatile private var _dir: File,
     deleteOldSegments(shouldDelete, RetentionSizeBreach)
   }
 
+  def deletePartOneSegment(baseOffset: Long): Int = {
+    def shouldDelete(segment: LogSegment, nextSegmentOpt: Option[LogSegment]): Boolean = {
+      if (segment.baseOffset == baseOffset) {
+        true
+      } else {
+        false
+      }
+    }
+
+    deleteOldSegments(shouldDelete, RetentionTotalSizeBreach)
+  }
+
   private def deleteLogStartOffsetBreachedSegments(): Int = {
     def shouldDelete(segment: LogSegment, nextSegmentOpt: Option[LogSegment]): Boolean = {
       nextSegmentOpt.exists(_.baseOffset <= logStartOffset)
@@ -2861,6 +2873,16 @@ case object RetentionSizeBreach extends SegmentDeletionReason {
       size -= segment.size
       log.info(s"Deleting segment $segment due to retention size ${log.config.retentionSize} breach. Log size " +
         s"after deletion will be $size.")
+    }
+  }
+}
+
+case object RetentionTotalSizeBreach extends SegmentDeletionReason {
+  override def logReason(log: Log, toDelete: List[LogSegment]): Unit = {
+    var size = log.size
+    toDelete.foreach { segment =>
+      size -= segment.size
+      log.info(s"Deleting segment $segment due to retention total size ${log.config.retentionTotalSize} breach.")
     }
   }
 }

@@ -69,6 +69,11 @@ public class TopicConfig {
         "Since this limit is enforced at the partition level, multiply it by the number of partitions to compute " +
         "the topic retention in bytes.";
 
+    public static final String RETENTION_TOTAL_BYTES_CONFIG = "retention.total.bytes";
+    public static final String RETENTION_TOTAL_BYTES_DOC = "This configuration controls the maximum size log dir " +
+            "can grow to before we will discard old log segments to free up space if we " +
+            "are using the \"delete\" retention policy. By default there is no size limit only a time limit. ";
+
     public static final String RETENTION_MS_CONFIG = "retention.ms";
     public static final String RETENTION_MS_DOC = "This configuration controls the maximum time we will retain a " +
         "log before we will discard old log segments to free up space if we are using the " +
