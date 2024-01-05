@@ -2594,6 +2594,9 @@ public class KafkaConsumerTest {
         props.put(ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG, ConsumerInterceptorForClientId.class.getName());
 
         KafkaConsumer<byte[], byte[]> consumer = new KafkaConsumer<>(props);
+
+        consumer.poll(123);
+
         assertNotNull(consumer.getClientId());
         assertNotEquals(0, consumer.getClientId().length());
         assertEquals(3, CLIENT_IDS.size());
