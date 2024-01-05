@@ -1,19 +1,19 @@
 /**
-  * Licensed to the Apache Software Foundation (ASF) under one or more
-  * contributor license agreements.  See the NOTICE file distributed with
-  * this work for additional information regarding copyright ownership.
-  * The ASF licenses this file to You under the Apache License, Version 2.0
-  * (the "License"); you may not use this file except in compliance with
-  * the License.  You may obtain a copy of the License at
-  *
-  * http://www.apache.org/licenses/LICENSE-2.0
-  *
-  * Unless required by applicable law or agreed to in writing, software
-  * distributed under the License is distributed on an "AS IS" BASIS,
-  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-  * See the License for the specific language governing permissions and
-  * limitations under the License.
-  */
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package kafka.server.epoch
 
 import java.util
@@ -51,9 +51,9 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   /**
-    * Assigns the supplied Leader Epoch to the supplied Offset
-    * Once the epoch is assigned it cannot be reassigned
-    */
+   * Assigns the supplied Leader Epoch to the supplied Offset
+   * Once the epoch is assigned it cannot be reassigned
+   */
   def assign(epoch: Int, startOffset: Long): Unit = {
     val entry = EpochEntry(epoch, startOffset)
     if (assign(entry)) {
@@ -70,6 +70,7 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
     def isUpdateNeeded: Boolean = {
       latestEntry match {
         case Some(lastEntry) =>
+          // 这里分别命中2种情况：1、epoch已经不同了   2、发生了截断
           entry.epoch != lastEntry.epoch || entry.startOffset < lastEntry.startOffset
         case None =>
           true
@@ -120,9 +121,9 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   private def removeWhileMatching(
-    iterator: util.Iterator[util.Map.Entry[Int, EpochEntry]],
-    predicate: EpochEntry => Boolean
-  ): Seq[EpochEntry] = {
+                                   iterator: util.Iterator[util.Map.Entry[Int, EpochEntry]],
+                                   predicate: EpochEntry => Boolean
+                                 ): Seq[EpochEntry] = {
     val removedEpochs = mutable.ListBuffer.empty[EpochEntry]
 
     while (iterator.hasNext) {
@@ -172,20 +173,20 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   /**
-    * Returns the Leader Epoch and the End Offset for a requested Leader Epoch.
-    *
-    * The Leader Epoch returned is the largest epoch less than or equal to the requested Leader
-    * Epoch. The End Offset is the end offset of this epoch, which is defined as the start offset
-    * of the first Leader Epoch larger than the Leader Epoch requested, or else the Log End
-    * Offset if the latest epoch was requested.
-    *
-    * During the upgrade phase, where there are existing messages may not have a leader epoch,
-    * if requestedEpoch is < the first epoch cached, UNDEFINED_EPOCH_OFFSET will be returned
-    * so that the follower falls back to High Water Mark.
-    *
-    * @param requestedEpoch requested leader epoch
-    * @return found leader epoch and end offset
-    */
+   * Returns the Leader Epoch and the End Offset for a requested Leader Epoch.
+   *
+   * The Leader Epoch returned is the largest epoch less than or equal to the requested Leader
+   * Epoch. The End Offset is the end offset of this epoch, which is defined as the start offset
+   * of the first Leader Epoch larger than the Leader Epoch requested, or else the Log End
+   * Offset if the latest epoch was requested.
+   *
+   * During the upgrade phase, where there are existing messages may not have a leader epoch,
+   * if requestedEpoch is < the first epoch cached, UNDEFINED_EPOCH_OFFSET will be returned
+   * so that the follower falls back to High Water Mark.
+   *
+   * @param requestedEpoch requested leader epoch
+   * @return found leader epoch and end offset
+   */
   def endOffsetFor(requestedEpoch: Int): (Int, Long) = {
     inReadLock(lock) {
       val epochAndOffset =
@@ -228,8 +229,8 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   /**
-    * Removes all epoch entries from the store with start offsets greater than or equal to the passed offset.
-    */
+   * Removes all epoch entries from the store with start offsets greater than or equal to the passed offset.
+   */
   def truncateFromEnd(endOffset: Long): Unit = {
     inWriteLock(lock) {
       if (endOffset >= 0 && latestEntry.exists(_.startOffset >= endOffset)) {
@@ -244,13 +245,13 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   /**
-    * Clears old epoch entries. This method searches for the oldest epoch < offset, updates the saved epoch offset to
-    * be offset, then clears any previous epoch entries.
-    *
-    * This method is exclusive: so truncateFromStart(6) will retain an entry at offset 6.
-    *
-    * @param startOffset the offset to clear up to
-    */
+   * Clears old epoch entries. This method searches for the oldest epoch < offset, updates the saved epoch offset to
+   * be offset, then clears any previous epoch entries.
+   *
+   * This method is exclusive: so truncateFromStart(6) will retain an entry at offset 6.
+   *
+   * @param startOffset the offset to clear up to
+   */
   def truncateFromStart(startOffset: Long): Unit = {
     inWriteLock(lock) {
       val removedEntries = removeFromStart { entry =>
@@ -270,8 +271,8 @@ class LeaderEpochFileCache(topicPartition: TopicPartition,
   }
 
   /**
-    * Delete all entries.
-    */
+   * Delete all entries.
+   */
   def clearAndFlush(): Unit = {
     inWriteLock(lock) {
       epochs.clear()
