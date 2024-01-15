@@ -1,1 +1,26 @@
-FROM image.cestc.cn/cmq/zookeeper:v230314
+ARG GLOBAL_BUILD_BASEIMAGE=image.cestc.cn/release/cclinux2209:22.09.2-master-15-1
+
+FROM --platform=$TARGETPLATFORM image.cestc.cn/cmq/zookeeper:v230314 as builder
+
+FROM --platform=$TARGETPLATFORM ${GLOBAL_BUILD_BASEIMAGE}
+
+WORKDIR /usr/bin
+
+COPY --from=builder /opt/* /opt/zookeeper
+
+ENV ZK_USER=zookeeper ZK_DATA_DIR=/var/lib/zookeeper/data ZK_DATA_LOG_DIR=/var/lib/zookeeper/log ZK_LOG_DIR=/var/log/zookeeper JAVA_HOME=/usr/lib/jvm/jre-1.8.0 ZOO_LOG4J_PROP=INFO,ROLLINGFILE
+
+
+RUN set -x \
+    && yum update -y \
+    && yum install -y java-1.8.0-openjdk coreutils hostname net-tools nc \
+    && useradd $ZK_USER \
+    && [ `id -u $ZK_USER` -eq 1000 ] \
+    && [ `id -g $ZK_USER` -eq 1000 ] \
+    && mkdir -p $ZK_DATA_DIR $ZK_DATA_LOG_DIR $ZK_LOG_DIR /usr/share/zookeeper /tmp/zookeeper /usr/etc/  \
+    && chown -R "$ZK_USER:$ZK_USER" /opt/$ZK_DIST $ZK_DATA_DIR $ZK_LOG_DIR $ZK_DATA_LOG_DIR /tmp/zookeeper \
+    && ln -s /opt/zookeeper/conf/ /usr/etc/zookeeper \
+    && ln -s /opt/zookeeper/bin/* /usr/bin \
+    && ln -s /opt/zookeeper/*.jar /usr/share/zookeeper/ \
+    && ln -s /opt/zookeeper/lib/* /usr/share/zookeeper
+RUN mkdir -p /var/log/zookeeper /opt/zookeeper/conf && chmod -R 7777 /var/log/zookeeper /opt/zookeeper/conf

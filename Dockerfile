@@ -1,5 +1,6 @@
-FROM image.cestc.cn/baseos/openjdk:11.0.15-cclinux21.08.1
-LABEL maintainer ="wubing <wubing@cestc.cn>"
+ARG GLOBAL_BUILD_BASEIMAGE=image.cestc.cn/release/cclinux2209:22.09.2-master-15-1
+FROM ${GLOBAL_BUILD_BASEIMAGE}
+LABEL maintainer ="jinmancang <jinmancang@cestc.cn>"
 ARG kafka_version=2.8.2
 ARG scala_version=2.13
 LABEL maintainer = "Bitnami <containers@bitnami.com>"
@@ -8,7 +9,7 @@ COPY prebuildfs /
 COPY rootfs /
 
 # Install required system packages and dependencies
-RUN dnf install -y --nodocs  socat openssl nc krb5-workstation net-tools iputils\
+RUN dnf install -y --nodocs java-11-openjdk socat openssl nc krb5-workstation net-tools iputils\
     && dnf clean all
 
 COPY kafka-${kafka_version}/kafka_${scala_version}-${kafka_version}-SNAPSHOT /opt/bitnami/kafka
