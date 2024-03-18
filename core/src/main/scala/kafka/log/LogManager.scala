@@ -1090,7 +1090,8 @@ class LogManager(logDirs: Seq[File],
     val redundancySize = 100 * 1024 * 1024
     // 统计目录总占用大小以及大于或小于segmentSize的占用大小
     logs.values.foreach{ log =>
-      if (!log.config.compact) {
+      // compact的topic也要参与计算
+//      if (!log.config.compact) {
         totalSize += log.size
         totalNumber += 1
         if (log.size <= initialDefaultConfig.segmentSize + redundancySize) {
@@ -1101,7 +1102,7 @@ class LogManager(logDirs: Seq[File],
           totalLargeDirSize += log.size
           totalLargeDirNum += 1
         }
-      }
+//      }
     }
 
     // 判断是否需要执行清理
@@ -1119,7 +1120,9 @@ class LogManager(logDirs: Seq[File],
     // 计算保留水位上数据
     // 只计算超过平均缓存大小的topicPartition
     logs.values.foreach{ log =>
-      if (!log.config.compact && log.size > reservesSize) {
+//      if (!log.config.compact && log.size > reservesSize) {
+      // 包括compact的topicPartition
+      if (log.size > reservesSize) {
         totalUpReverseSize += log.size
         totalUpReverseNumber += 1
       }
