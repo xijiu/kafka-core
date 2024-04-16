@@ -48,6 +48,30 @@ class DelayedOperationTest {
   }
 
   @Test
+  def testSimpleTryCompleteElseWatch(): Unit = {
+    val op = new DelayedOperation(10000L) {
+      override def onExpiration(): Unit = {
+        println("invoke onExpiration")
+      }
+      override def onComplete(): Unit = {
+        println("invoke onComplete")
+      }
+      override def tryComplete(): Boolean = {
+        println("invoke tryComplete")
+        false
+      }
+      override def safeTryComplete(): Boolean = {
+        println("invoke safeTryComplete")
+        super.safeTryComplete()
+      }
+    }
+    purgatory.tryCompleteElseWatch(op, Seq("key"))
+
+    Thread.sleep(100000)
+    println("over")
+  }
+
+  @Test
   def testLockInTryCompleteElseWatch(): Unit = {
     val op = new DelayedOperation(100000L) {
       override def onExpiration(): Unit = {}
