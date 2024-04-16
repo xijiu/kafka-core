@@ -370,6 +370,10 @@ class WorkerSourceTask extends WorkerTask {
             try {
                 maybeCreateTopic(record.topic());
                 final String topic = producerRecord.topic();
+
+//                Thread thread = Thread.currentThread();
+//                System.out.println("producer.send " + " ::: " + topic + " ::: " + thread.getId() + " ::: " + thread.getName() + " ::: " + String.valueOf((byte[])preTransformRecord.value()));
+//                System.out.println("producer.send ::: " + producerRecord.value().length);
                 producer.send(
                     producerRecord,
                     (recordMetadata, e) -> {

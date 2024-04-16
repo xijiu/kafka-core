@@ -73,6 +73,9 @@ object Defaults {
   val InitialBrokerRegistrationTimeoutMs = 60000
   val BrokerHeartbeatIntervalMs = 2000
   val BrokerSessionTimeoutMs = 9000
+  val FederationMode = false
+  val FederationLocalClusterName = ""
+  val FederationRemoteClusterName = ""
 
   /** KRaft mode configs */
   val EmptyNodeId: Int = -1
@@ -371,6 +374,9 @@ object KafkaConfig {
   val RequestTimeoutMsProp = CommonClientConfigs.REQUEST_TIMEOUT_MS_CONFIG
   val ConnectionSetupTimeoutMsProp = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MS_CONFIG
   val ConnectionSetupTimeoutMaxMsProp = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_CONFIG
+  val FederationModeProp = "federation.mode"
+  val FederationLocalClusterNameProp = "federation.local.cluster.name"
+  val FederationRemoteClusterNameProp = "federation.remote.cluster.name"
 
   /** KRaft mode configs */
   val ProcessRolesProp = "process.roles"
@@ -666,6 +672,10 @@ object KafkaConfig {
   val RequestTimeoutMsDoc = CommonClientConfigs.REQUEST_TIMEOUT_MS_DOC
   val ConnectionSetupTimeoutMsDoc = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MS_DOC
   val ConnectionSetupTimeoutMaxMsDoc = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_DOC
+  val FederationModeDoc = "Should federal mode be enabled"
+  val FederationLocalClusterNameDoc = "The local cluster name in federal mode"
+  val FederationRemoteClusterNameDoc = "The remote cluster name in federal mode"
+
 
   /** KRaft mode configs */
   val ProcessRolesDoc = "The roles that this process plays: 'broker', 'controller', or 'broker,controller' if it is both. " +
@@ -1076,6 +1086,9 @@ object KafkaConfig {
       .define(RequestTimeoutMsProp, INT, Defaults.RequestTimeoutMs, HIGH, RequestTimeoutMsDoc)
       .define(ConnectionSetupTimeoutMsProp, LONG, Defaults.ConnectionSetupTimeoutMs, MEDIUM, ConnectionSetupTimeoutMsDoc)
       .define(ConnectionSetupTimeoutMaxMsProp, LONG, Defaults.ConnectionSetupTimeoutMaxMs, MEDIUM, ConnectionSetupTimeoutMaxMsDoc)
+      .define(FederationModeProp, BOOLEAN, Defaults.FederationMode, HIGH, FederationModeDoc)
+      .define(FederationLocalClusterNameProp, STRING, Defaults.FederationLocalClusterName, HIGH, FederationLocalClusterNameDoc)
+      .define(FederationRemoteClusterNameProp, STRING, Defaults.FederationRemoteClusterName, HIGH, FederationRemoteClusterNameDoc)
 
       /*
        * KRaft mode configs. Note that these configs are defined as internal. We will make them public in the 3.0.0 release.
@@ -1569,6 +1582,9 @@ class KafkaConfig(val props: java.util.Map[_, _], doLog: Boolean, dynamicConfigO
   val requestTimeoutMs = getInt(KafkaConfig.RequestTimeoutMsProp)
   val connectionSetupTimeoutMs = getLong(KafkaConfig.ConnectionSetupTimeoutMsProp)
   val connectionSetupTimeoutMaxMs = getLong(KafkaConfig.ConnectionSetupTimeoutMaxMsProp)
+  val federationMode = getBoolean(KafkaConfig.FederationModeProp)
+  val federationLocalClusterName = getString(KafkaConfig.FederationLocalClusterNameProp)
+  val federationRemoteClusterName = getString(KafkaConfig.FederationRemoteClusterNameProp)
 
   def getNumReplicaAlterLogDirsThreads: Int = {
     val numThreads: Integer = Option(getInt(KafkaConfig.NumReplicaAlterLogDirsThreadsProp)).getOrElse(logDirs.size)

@@ -275,6 +275,7 @@ public class MirrorMaker {
     }
 
     public static void main(String[] args) {
+        args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
         parser.description("MirrorMaker 2.0 driver");
         parser.addArgument("config").type(Arguments.fileType().verifyCanRead())

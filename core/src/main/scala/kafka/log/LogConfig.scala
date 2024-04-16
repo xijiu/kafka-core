@@ -71,6 +71,19 @@ object Defaults {
 
 case class LogConfig(props: java.util.Map[_, _], overriddenConfigs: Set[String] = Set.empty)
   extends AbstractConfig(LogConfig.configDef, props, false) {
+
+  clearOverriddenConfigs()
+
+  /**
+   * MM2会将source topic中的配置来覆盖 target topic的配置，因此需要将 federation.mode 剔除
+   */
+  private def clearOverriddenConfigs(): Unit = {
+    if (overriddenConfigs != null) {
+      overriddenConfigs- KafkaConfig.FederationModeProp
+    }
+  }
+
+
   /**
    * Important note: Any configuration parameter that is passed along from KafkaConfig to LogConfig
    * should also go in [[LogConfig.extractLogConfigMap()]].
@@ -103,6 +116,9 @@ case class LogConfig(props: java.util.Map[_, _], overriddenConfigs: Set[String] 
   val LeaderReplicationThrottledReplicas = getList(LogConfig.LeaderReplicationThrottledReplicasProp)
   val FollowerReplicationThrottledReplicas = getList(LogConfig.FollowerReplicationThrottledReplicasProp)
   val messageDownConversionEnable = getBoolean(LogConfig.MessageDownConversionEnableProp)
+  val federationMode = getBoolean(KafkaConfig.FederationModeProp)
+  val federationLocalClusterName = getString(KafkaConfig.FederationLocalClusterNameProp)
+  val federationRemoteClusterName = getString(KafkaConfig.FederationRemoteClusterNameProp)
 
   def randomSegmentJitter: Long =
     if (segmentJitterMs == 0) 0 else Utils.abs(scala.util.Random.nextInt()) % math.min(segmentJitterMs, segmentMs)
@@ -154,6 +170,9 @@ object LogConfig {
   val MessageTimestampTypeProp = TopicConfig.MESSAGE_TIMESTAMP_TYPE_CONFIG
   val MessageTimestampDifferenceMaxMsProp = TopicConfig.MESSAGE_TIMESTAMP_DIFFERENCE_MAX_MS_CONFIG
   val MessageDownConversionEnableProp = TopicConfig.MESSAGE_DOWNCONVERSION_ENABLE_CONFIG
+  val FederationModeProp = KafkaConfig.FederationModeProp
+  val FederationLocalClusterNameProp = KafkaConfig.FederationLocalClusterNameProp
+  val FederationRemoteClusterNameProp = KafkaConfig.FederationRemoteClusterNameProp
 
   // Leave these out of TopicConfig for now as they are replication quota configs
   val LeaderReplicationThrottledReplicasProp = "leader.replication.throttled.replicas"
@@ -306,6 +325,11 @@ object LogConfig {
         FollowerReplicationThrottledReplicasDoc, FollowerReplicationThrottledReplicasProp)
       .define(MessageDownConversionEnableProp, BOOLEAN, Defaults.MessageDownConversionEnable, LOW,
         MessageDownConversionEnableDoc, KafkaConfig.LogMessageDownConversionEnableProp)
+      .define(FederationModeProp, BOOLEAN, false, HIGH, KafkaConfig.FederationModeDoc, KafkaConfig.FederationModeProp)
+      .define(FederationLocalClusterNameProp, STRING, "", HIGH,
+        KafkaConfig.FederationLocalClusterNameDoc, KafkaConfig.FederationLocalClusterNameProp)
+      .define(FederationRemoteClusterNameProp, STRING, "", HIGH,
+        KafkaConfig.FederationRemoteClusterNameDoc, KafkaConfig.FederationRemoteClusterNameProp)
   }
 
   def apply(): LogConfig = LogConfig(new Properties())
@@ -322,6 +346,10 @@ object LogConfig {
    * Create a log config instance using the given properties and defaults
    */
   def fromProps(defaults: java.util.Map[_ <: Object, _ <: Object], overrides: Properties): LogConfig = {
+    // federation.mode 配置不需要纳管
+    if (overrides != null) {
+      overrides.remove(KafkaConfig.FederationModeProp)
+    }
     val props = new Properties()
     defaults.forEach { (k, v) => props.put(k, v) }
     props ++= overrides
@@ -388,7 +416,8 @@ object LogConfig {
     MessageFormatVersionProp -> KafkaConfig.LogMessageFormatVersionProp,
     MessageTimestampTypeProp -> KafkaConfig.LogMessageTimestampTypeProp,
     MessageTimestampDifferenceMaxMsProp -> KafkaConfig.LogMessageTimestampDifferenceMaxMsProp,
-    MessageDownConversionEnableProp -> KafkaConfig.LogMessageDownConversionEnableProp
+    MessageDownConversionEnableProp -> KafkaConfig.LogMessageDownConversionEnableProp,
+    FederationModeProp -> KafkaConfig.FederationModeProp
   )
 
 
@@ -425,6 +454,9 @@ object LogConfig {
     logProps.put(MessageTimestampTypeProp, kafkaConfig.logMessageTimestampType.name)
     logProps.put(MessageTimestampDifferenceMaxMsProp, kafkaConfig.logMessageTimestampDifferenceMaxMs: java.lang.Long)
     logProps.put(MessageDownConversionEnableProp, kafkaConfig.logMessageDownConversionEnable: java.lang.Boolean)
+    logProps.put(FederationModeProp, kafkaConfig.federationMode: java.lang.Boolean)
+    logProps.put(FederationLocalClusterNameProp, kafkaConfig.federationLocalClusterName: java.lang.String)
+    logProps.put(FederationRemoteClusterNameProp, kafkaConfig.federationRemoteClusterName: java.lang.String)
     logProps
   }
 }

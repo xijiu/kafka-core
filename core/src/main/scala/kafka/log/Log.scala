@@ -282,6 +282,9 @@ class Log(@volatile private var _dir: File,
   /* last time it was flushed */
   private val lastFlushedTime = new AtomicLong(time.milliseconds)
 
+  /** 判断是否为远端topic */
+  private val isRemoteTopic = judgeRemoteTopic
+
   @volatile private var nextOffsetMetadata: LogOffsetMetadata = _
 
   // Log dir failure is handled asynchronously we need to prevent threads
@@ -371,7 +374,12 @@ class Log(@volatile private var _dir: File,
       0
   }
 
+  private def judgeRemoteTopic: Boolean = {
+    topicPartition.topic().startsWith(config.federationRemoteClusterName)
+  }
+
   def updateConfig(newConfig: LogConfig): Unit = {
+    println(topicPartition.toString + " for test ::: federationMode is : " + newConfig.federationMode)
     val oldConfig = this.config
     this.config = newConfig
     val oldRecordVersion = oldConfig.messageFormatVersion.recordVersion
@@ -1612,6 +1620,13 @@ class Log(@volatile private var _dir: File,
   }
 
   /**
+   * 通过判断FetchIsolation类型，来判断请求是否来自consumer
+   */
+  def isFromConsumer(isolation: FetchIsolation): Boolean = {
+    isolation == FetchHighWatermark || isolation == FetchTxnCommitted
+  }
+
+  /**
    * Read messages from the log.
    *
    * @param startOffset The offset to begin reading at
@@ -1646,6 +1661,22 @@ class Log(@volatile private var _dir: File,
         case FetchLogEnd => endOffsetMetadata
         case FetchHighWatermark => fetchHighWatermarkMetadata
         case FetchTxnCommitted => fetchLastStableOffsetMetadata
+      }
+
+      // 同时满足以下3个约束，那么将会直接返回empty
+      // 1. 当前topic是远端topic
+      // 2. 当前高可用模式是联邦模式
+      // 3. 请求来自consumer端
+      if (topicPartition.topic().equals("kafka1.topic3")) {
+//        println("for test ::: aaa " + topicPartition.topic().startsWith(config.federationRemoteClusterName))
+//        println("for test ::: bbb " + config.federationRemoteClusterName)
+//        println("for test ::: topic name is " + topicPartition.topic())
+//        println("for test ::: isRemoteTopic " + isRemoteTopic)
+        println("for test ::: config.federationMode " + config.federationMode)
+//        println("for test ::: isFromConsumer " + isFromConsumer(isolation))
+      }
+      if (isRemoteTopic && config.federationMode && isFromConsumer(isolation)) {
+        return emptyFetchDataInfo(maxOffsetMetadata, includeAbortedTxns)
       }
 
       if (startOffset == maxOffsetMetadata.messageOffset)
