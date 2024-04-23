@@ -23,10 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import java.nio.ByteBuffer
 import java.util.regex.Pattern
-
 import org.junit.jupiter.api.Assertions._
 import kafka.utils.CoreUtils.inLock
 import org.apache.kafka.common.KafkaException
+import org.apache.kafka.common.record.{CompressionType, ControlRecordType, MemoryRecords, RecordBatch, SimpleRecord, TimestampType}
 import org.junit.jupiter.api.Test
 import org.apache.kafka.common.utils.Utils
 import org.slf4j.event.Level
@@ -39,6 +39,36 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 class CoreUtilsTest extends Logging {
 
   val clusterIdPattern = Pattern.compile("[a-zA-Z0-9_\\-]+")
+
+  @Test
+  def testMemoryRecords(): Unit = {
+
+    val builder = MemoryRecords.builder(ByteBuffer.allocate(1024 * 1024), RecordBatch.CURRENT_MAGIC_VALUE, CompressionType.NONE, TimestampType.CREATE_TIME, 0, 0, 0, 0, 0, false, true, RecordBatch.NO_PARTITION_LEADER_EPOCH)
+
+    val key :ByteBuffer = ByteBuffer.allocate(4)
+    key.putShort(ControlRecordType.CURRENT_CONTROL_RECORD_KEY_VERSION)
+    key.putShort(ControlRecordType.ABORT.`type`)
+    key.flip()
+
+    val startOffset: Int = 2000000000
+    val num: Int = 80000
+
+    // base: 61
+    // 1: 74
+    // 2: 87
+    // 3: 100
+    // 4: 113  121
+    val record = new SimpleRecord(0, key, null)
+    for (i <- 1 to num) {
+      builder.appendControlRecordWithOffset(startOffset + i - 1, record)
+    }
+
+    println("expect is: " + (61 + num * 15))
+    println("size is: " + builder.build().sizeInBytes())
+
+    // 100:  expect is: 1361   size is: 1198
+  }
+
 
   @Test
   def testSwallow(): Unit = {

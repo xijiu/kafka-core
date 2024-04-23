@@ -86,7 +86,8 @@ class PartitionTest extends AbstractPartitionTest {
         maxBytes = Int.MaxValue,
         fetchIsolation = FetchLogEnd,
         fetchOnlyFromLeader = true,
-        minOneMessage = true
+        minOneMessage = true,
+        Option.empty
       )
     }
 
@@ -415,7 +416,8 @@ class PartitionTest extends AbstractPartitionTest {
           maxBytes = 1024,
           fetchIsolation = FetchLogEnd,
           fetchOnlyFromLeader = true,
-          minOneMessage = false)
+          minOneMessage = false,
+          Option.empty)
         if (error != Errors.NONE)
           fail(s"Expected readRecords to fail with error $error")
       } catch {
@@ -446,7 +448,8 @@ class PartitionTest extends AbstractPartitionTest {
           maxBytes = 1024,
           fetchIsolation = FetchLogEnd,
           fetchOnlyFromLeader = fetchOnlyLeader,
-          minOneMessage = false)
+          minOneMessage = false,
+          Option.empty)
         if (error != Errors.NONE)
           fail(s"Expected readRecords to fail with error $error")
       } catch {

@@ -55,6 +55,9 @@ object RequestHandlerHelper {
       else if (partition.topic == Topic.TRANSACTION_STATE_TOPIC_NAME)
         txnCoordinator.onResignation(partition.partitionId, Some(partition.getLeaderEpoch))
     }
+
+    // 对于topic xxx.checkpoints.internal，make leader与make follower的动作是一致的，
+    // 均是清空对应partition的数据，然后重新加载
   }
 }
 

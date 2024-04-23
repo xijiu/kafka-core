@@ -26,9 +26,10 @@ import java.util.Optional
 import java.util.concurrent.atomic._
 import java.util.concurrent.{ConcurrentNavigableMap, ConcurrentSkipListMap, TimeUnit}
 import java.util.regex.Pattern
-
 import kafka.api.{ApiVersion, KAFKA_0_10_0_IV0}
 import kafka.common.{LogSegmentOffsetOverflowException, LongRef, OffsetsOutOfOrderException, UnexpectedAppendOffsetException}
+import kafka.coordinator.group.GroupMetadata
+import kafka.coordinator.mm2.MM2OffsetMappingManager
 import kafka.log.AppendOrigin.RaftLeader
 import kafka.message.{BrokerCompressionCodec, CompressionCodec, NoCompressionCodec}
 import kafka.metrics.KafkaMetricsGroup
@@ -40,6 +41,7 @@ import org.apache.kafka.common.errors._
 import org.apache.kafka.common.message.{DescribeProducersResponseData, FetchResponseData}
 import org.apache.kafka.common.record.FileRecords.TimestampAndOffset
 import org.apache.kafka.common.record._
+import org.apache.kafka.common.replica.ClientMetadata
 import org.apache.kafka.common.requests.FetchResponse.AbortedTransaction
 import org.apache.kafka.common.requests.ListOffsetsRequest
 import org.apache.kafka.common.requests.OffsetsForLeaderEpochResponse.UNDEFINED_EPOCH_OFFSET
@@ -1326,6 +1328,11 @@ class Log(@volatile private var _dir: File,
                 shallowOffsetOfMaxTimestamp = appendInfo.offsetOfMaxTimestamp,
                 records = validRecords)
 
+              // 如果当前操作的topic是 XXX.checkpoints.internal
+              if (topicPartition.topic().equals(MM2OffsetMappingManager.getMappingTopicName)) {
+                MM2OffsetMappingManager.addRecordsToCache(validRecords)
+              }
+
               // Increment the log end offset. We do this immediately after the append because a
               // write to the transaction index below may fail and we want to ensure that the offsets
               // of future appends still grow monotonically. The resulting transaction index inconsistency
@@ -1627,6 +1634,30 @@ class Log(@volatile private var _dir: File,
   }
 
   /**
+   * 查询当前client在当前partition中能够读取到的最大offset
+   *
+   * @param clientMetadata  客户端元数据
+   * @return  当前客户端能够读到的最大offset，如果-1，则没有限制
+   */
+  private def queryLimitOffset(clientMetadata: Option[ClientMetadata]): Long = {
+    val clientMeta = clientMetadata.orNull
+    if (clientMeta != null) {
+      val groupId = GroupMetadata.queryGroupIdByClientId(clientMeta.clientId())
+      val downstreamOffset = MM2OffsetMappingManager.queryLocalCommitOffset(groupId, topicPartition)
+      return downstreamOffset
+    }
+
+    -1L
+  }
+
+  def read(startOffset: Long,
+           maxLength: Int,
+           isolation: FetchIsolation,
+           minOneMessage: Boolean): FetchDataInfo = {
+    read(startOffset, maxLength, isolation, minOneMessage, Option.empty)
+  }
+
+  /**
    * Read messages from the log.
    *
    * @param startOffset The offset to begin reading at
@@ -1639,7 +1670,8 @@ class Log(@volatile private var _dir: File,
   def read(startOffset: Long,
            maxLength: Int,
            isolation: FetchIsolation,
-           minOneMessage: Boolean): FetchDataInfo = {
+           minOneMessage: Boolean,
+           clientMetadata: Option[ClientMetadata]): FetchDataInfo = {
     maybeHandleIOException(s"Exception while reading from $topicPartition in dir ${dir.getParent}") {
       trace(s"Reading maximum $maxLength bytes at offset $startOffset from log with " +
         s"total length $size bytes")
@@ -1663,20 +1695,17 @@ class Log(@volatile private var _dir: File,
         case FetchTxnCommitted => fetchLastStableOffsetMetadata
       }
 
-      // 同时满足以下3个约束，那么将会直接返回empty
+      // 同时满足以下3个约束，将会考虑返回mark消息
       // 1. 当前topic是远端topic
       // 2. 当前高可用模式是联邦模式
       // 3. 请求来自consumer端
-      if (topicPartition.topic().equals("kafka1.topic3")) {
-//        println("for test ::: aaa " + topicPartition.topic().startsWith(config.federationRemoteClusterName))
-//        println("for test ::: bbb " + config.federationRemoteClusterName)
-//        println("for test ::: topic name is " + topicPartition.topic())
-//        println("for test ::: isRemoteTopic " + isRemoteTopic)
-        println("for test ::: config.federationMode " + config.federationMode)
-//        println("for test ::: isFromConsumer " + isFromConsumer(isolation))
-      }
       if (isRemoteTopic && config.federationMode && isFromConsumer(isolation)) {
-        return emptyFetchDataInfo(maxOffsetMetadata, includeAbortedTxns)
+        val limitOffset = queryLimitOffset(clientMetadata)
+        // 这种情况需要返回control消息
+        if (limitOffset >= 0) {
+          val segment = segmentEntry.getValue
+          return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
+        }
       }
 
       if (startOffset == maxOffsetMetadata.messageOffset)

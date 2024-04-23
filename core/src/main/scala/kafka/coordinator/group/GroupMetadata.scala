@@ -19,8 +19,8 @@ package kafka.coordinator.group
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.locks.ReentrantLock
-
 import kafka.common.OffsetAndMetadata
+import kafka.coordinator.group.GroupMetadata.clientIdAndGroup
 import kafka.utils.{CoreUtils, Logging, nonthreadsafe}
 import kafka.utils.Implicits._
 import org.apache.kafka.clients.consumer.internals.ConsumerProtocol
@@ -30,6 +30,7 @@ import org.apache.kafka.common.protocol.Errors
 import org.apache.kafka.common.protocol.types.SchemaException
 import org.apache.kafka.common.utils.Time
 
+import java.util.concurrent.ConcurrentHashMap
 import scala.collection.{Seq, immutable, mutable}
 import scala.jdk.CollectionConverters._
 
@@ -124,7 +125,7 @@ private[group] case object Empty extends GroupState {
 }
 
 
-private object GroupMetadata extends Logging {
+object GroupMetadata extends Logging {
 
   def loadGroup(groupId: String,
                 initialState: GroupState,
@@ -153,6 +154,14 @@ private object GroupMetadata extends Logging {
   }
 
   private val MemberIdDelimiter = "-"
+
+  // key: clientId    val: groupId
+  // 维护一个clientId与groupId的映射关系，因为一个client只会订阅一个group，因此是1：1的关系
+  private val clientIdAndGroup = new ConcurrentHashMap[String, String]
+
+  def queryGroupIdByClientId(clientId: String): String = {
+    clientIdAndGroup.get(clientId)
+  }
 }
 
 /**
@@ -249,6 +258,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
     if (leaderId.isEmpty)
       leaderId = Some(member.memberId)
     members.put(member.memberId, member)
+    clientIdAndGroup.put(member.clientId, groupId)
     member.supportedProtocols.foreach{ case (protocol, _) => supportedProtocols(protocol) += 1 }
     member.awaitingJoinCallback = callback
     if (member.isAwaitingJoin)
@@ -262,6 +272,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
         numMembersAwaitingJoin -= 1
 
       member.groupInstanceId.foreach(staticMembers.remove)
+      clientIdAndGroup.remove(member.clientId)
     }
 
     if (isLeader(memberId))
