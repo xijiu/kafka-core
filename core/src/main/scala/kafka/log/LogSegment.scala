@@ -31,6 +31,7 @@ import org.apache.kafka.common.record.FileRecords.{LogOffsetPosition, TimestampA
 import org.apache.kafka.common.record._
 import org.apache.kafka.common.utils.{BufferSupplier, Time}
 
+import java.nio.ByteBuffer
 import scala.jdk.CollectionConverters._
 import scala.math._
 
@@ -316,6 +317,67 @@ class LogSegment private[log] (val log: FileRecords,
 
     FetchDataInfo(offsetMetadata, log.slice(startPosition, fetchSize),
       firstEntryIncomplete = adjustedMaxSize < startOffsetAndSize.size)
+  }
+
+  def readEmptyRemoteTopic(startOffset: Long,
+                           limitOffset: Long,
+                           maxSize: Int,
+                           minOneMessage: Boolean = false): FetchDataInfo = {
+
+    val startOffsetAndSize = translateOffset(startOffset)
+
+    // if the start position is already off the end of the log, return null
+    if (startOffsetAndSize == null)
+      return null
+
+    val startPosition = 0
+    val offsetMetadata = LogOffsetMetadata(startOffset, this.baseOffset, startPosition)
+
+
+    // MemoryRecords batch基础占用61byte，而一条empty消息是可变大小，根据其offset而定，最大占用15byte
+    def dynamicComputeReturnMsgNumber(): Int = {
+      var msgNum: Int = 0
+      var currSize = 61
+      for (_ <- startOffset to limitOffset) {
+        currSize = currSize + 15
+        if (maxSize >= currSize) {
+          msgNum += 1
+        } else {
+          if (msgNum > 0) {
+            return msgNum
+          } else {
+            return if (minOneMessage) 1 else 0
+          }
+        }
+      }
+      msgNum
+    }
+
+    val msgNum = dynamicComputeReturnMsgNumber()
+    // 如果没有数据要返回，那么直接快速返回EMPTY
+    if (msgNum == 0) {
+      return FetchDataInfo(offsetMetadata, MemoryRecords.EMPTY)
+    }
+
+    val bufferSize = 61 + msgNum * 15
+
+    // 初始化builder，很多入参不需要特殊指定，包括leader epoch等，因为consumer会自动过滤这些control消息
+    val builder = MemoryRecords.builder(ByteBuffer.allocate(bufferSize), RecordBatch.CURRENT_MAGIC_VALUE,
+      CompressionType.NONE, TimestampType.CREATE_TIME, 0, 0, 0, 0, 0, false, true,
+      RecordBatch.NO_PARTITION_LEADER_EPOCH)
+
+    // 定义消息key，很关键，用来标记当前消息为mark消息
+    val key :ByteBuffer = ByteBuffer.allocate(4)
+    key.putShort(ControlRecordType.CURRENT_CONTROL_RECORD_KEY_VERSION)
+    key.putShort(ControlRecordType.ABORT.`type`)
+    key.flip()
+
+    val record = new SimpleRecord(0, key, null)
+    for (i <- 0 until msgNum) {
+      builder.appendControlRecordWithOffset(startOffset + i, record)
+    }
+
+    FetchDataInfo(offsetMetadata, builder.build())
   }
 
    def fetchUpperBoundOffset(startOffsetPosition: OffsetPosition, fetchSize: Int): Option[Long] =

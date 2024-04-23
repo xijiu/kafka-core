@@ -756,6 +756,7 @@ project(':core') {
     compile project(':clients')
     compile project(':metadata')
     compile project(':raft')
+    compile project(':connect:mirror-client')
     compile libs.argparse4j
     compile libs.jacksonDatabind
     compile libs.jacksonModuleScala

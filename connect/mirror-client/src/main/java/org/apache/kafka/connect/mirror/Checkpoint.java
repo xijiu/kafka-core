@@ -118,7 +118,10 @@ public class Checkpoint {
     }
 
     public static Checkpoint deserializeRecord(ConsumerRecord<byte[], byte[]> record) {
-        ByteBuffer value = ByteBuffer.wrap(record.value());
+        return deserializeRecord(ByteBuffer.wrap(record.key()), ByteBuffer.wrap(record.value()));
+    }
+
+    public static Checkpoint deserializeRecord(ByteBuffer key, ByteBuffer value) {
         Struct header = HEADER_SCHEMA.read(value);
         short version = header.getShort(VERSION_KEY);
         Schema valueSchema = valueSchema(version);
@@ -126,12 +129,12 @@ public class Checkpoint {
         long upstreamOffset = valueStruct.getLong(UPSTREAM_OFFSET_KEY);
         long downstreamOffset = valueStruct.getLong(DOWNSTREAM_OFFSET_KEY);
         String metadata = valueStruct.getString(METADATA_KEY);
-        Struct keyStruct = KEY_SCHEMA.read(ByteBuffer.wrap(record.key()));
+        Struct keyStruct = KEY_SCHEMA.read(key);
         String group = keyStruct.getString(CONSUMER_GROUP_ID_KEY);
         String topic = keyStruct.getString(TOPIC_KEY);
         int partition = keyStruct.getInt(PARTITION_KEY);
         return new Checkpoint(group, new TopicPartition(topic, partition), upstreamOffset,
-            downstreamOffset, metadata);
+                downstreamOffset, metadata);
     }
 
     private static Schema valueSchema(short version) {
