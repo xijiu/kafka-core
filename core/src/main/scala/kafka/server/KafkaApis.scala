@@ -17,24 +17,19 @@
 
 package kafka.server
 
-import java.lang.{Long => JLong}
-import java.nio.ByteBuffer
-import java.util
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.{Collections, Optional}
-
 import kafka.admin.AdminUtils
 import kafka.api.{ApiVersion, ElectLeadersRequestOps, KAFKA_0_11_0_IV0, KAFKA_2_3_IV0}
 import kafka.common.OffsetAndMetadata
 import kafka.controller.ReplicaAssignment
-import kafka.coordinator.group.{GroupCoordinator, JoinGroupResult, LeaveGroupResult, SyncGroupResult}
+import kafka.coordinator.group._
 import kafka.coordinator.transaction.{InitProducerIdResult, TransactionCoordinator}
 import kafka.log.AppendOrigin
 import kafka.message.ZStdCompressionCodec
+import kafka.mm2.HeartBeatManager
 import kafka.network.RequestChannel
 import kafka.security.authorizer.AuthorizerUtils
 import kafka.server.QuotaFactory.{QuotaManagers, UnboundedQuota}
+import kafka.server.metadata.ConfigRepository
 import kafka.utils.Implicits._
 import kafka.utils.{CoreUtils, Logging}
 import org.apache.kafka.clients.admin.AlterConfigOp.OpType
@@ -61,7 +56,7 @@ import org.apache.kafka.common.message.ListOffsetsResponseData.{ListOffsetsParti
 import org.apache.kafka.common.message.MetadataResponseData.{MetadataResponsePartition, MetadataResponseTopic}
 import org.apache.kafka.common.message.OffsetForLeaderEpochRequestData.OffsetForLeaderTopic
 import org.apache.kafka.common.message.OffsetForLeaderEpochResponseData.{EpochEndOffset, OffsetForLeaderTopicResult, OffsetForLeaderTopicResultCollection}
-import org.apache.kafka.common.message.{AddOffsetsToTxnResponseData, AlterClientQuotasResponseData, AlterConfigsResponseData, AlterPartitionReassignmentsResponseData, AlterReplicaLogDirsResponseData, CreateAclsResponseData, CreatePartitionsResponseData, CreateTopicsResponseData, DeleteAclsResponseData, DeleteGroupsResponseData, DeleteRecordsResponseData, DeleteTopicsResponseData, DescribeAclsResponseData, DescribeClientQuotasResponseData, DescribeClusterResponseData, DescribeConfigsResponseData, DescribeGroupsResponseData, DescribeLogDirsResponseData, DescribeProducersResponseData, EndTxnResponseData, ExpireDelegationTokenResponseData, FindCoordinatorResponseData, HeartbeatResponseData, InitProducerIdResponseData, JoinGroupResponseData, LeaveGroupResponseData, ListGroupsResponseData, ListOffsetsResponseData, ListPartitionReassignmentsResponseData, OffsetCommitRequestData, OffsetCommitResponseData, OffsetDeleteResponseData, OffsetForLeaderEpochResponseData, RenewDelegationTokenResponseData, SaslAuthenticateResponseData, SaslHandshakeResponseData, StopReplicaResponseData, SyncGroupResponseData, UpdateMetadataResponseData}
+import org.apache.kafka.common.message._
 import org.apache.kafka.common.metrics.Metrics
 import org.apache.kafka.common.network.{ListenerName, Send}
 import org.apache.kafka.common.protocol.{ApiKeys, Errors}
@@ -78,16 +73,22 @@ import org.apache.kafka.common.security.auth.{KafkaPrincipal, SecurityProtocol}
 import org.apache.kafka.common.security.token.delegation.{DelegationToken, TokenInformation}
 import org.apache.kafka.common.utils.{ProducerIdAndEpoch, Time}
 import org.apache.kafka.common.{Node, TopicPartition, Uuid}
+import org.apache.kafka.controller.ClusterStateManager
+import org.apache.kafka.metadata.ClusterState
 import org.apache.kafka.server.authorizer._
 
+import java.lang.{Long => JLong}
+import java.nio.ByteBuffer
+import java.util
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.{Collections, Optional}
 import scala.annotation.nowarn
 import scala.collection.mutable.ArrayBuffer
 import scala.collection.{Map, Seq, Set, immutable, mutable}
 import scala.compat.java8.OptionConverters._
 import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
-import kafka.coordinator.group.GroupOverview
-import kafka.server.metadata.ConfigRepository
 
 /**
  * Logic to handle the various Kafka requests
@@ -222,6 +223,8 @@ class KafkaApis(val requestChannel: RequestChannel,
         case ApiKeys.DESCRIBE_CLUSTER => handleDescribeCluster(request)
         case ApiKeys.DESCRIBE_PRODUCERS => handleDescribeProducersRequest(request)
         case ApiKeys.UNREGISTER_BROKER => maybeForwardToController(request, handleUnregisterBrokerRequest)
+        case ApiKeys.FEDERATION_HEARTBEAT => handleFederationHeartbeat(request)
+        case ApiKeys.FEDERATION_CLUSTER_STATE => handleFederationClusterState(request)
         case _ => throw new IllegalStateException(s"No handler for request api key ${request.header.apiKey}")
       }
     } catch {
@@ -236,6 +239,43 @@ class KafkaApis(val requestChannel: RequestChannel,
       if (request.apiLocalCompleteTimeNanos < 0)
         request.apiLocalCompleteTimeNanos = time.nanoseconds
     }
+  }
+
+  private def handleFederationClusterState(request: RequestChannel.Request): Unit = {
+    val federationClusterStateRequest = request.body[FederationClusterStateRequest]
+
+    val clusterState = ClusterState.fromValue(federationClusterStateRequest.clusterState())
+    ClusterStateManager.changeClusterState(clusterState, federationClusterStateRequest.controllerEpoch())
+
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      val data = new FederationClusterStateResponseData()
+        .setErrorCode(Errors.NONE.code())
+        .setResult(ClusterStateManager.currentState().value)
+
+      new FederationClusterStateResponse(data, request.header.apiVersion)
+    })
+  }
+
+  private def handleFederationHeartbeat(request: RequestChannel.Request): Unit = {
+    val federationHeartbeatRequest = request.body[FederationHeartbeatRequest]
+    var lastHeartbeatTime: Long = -1
+
+    if (federationHeartbeatRequest.heartbeatType() == 1) {
+      // 查询local心跳时间
+      lastHeartbeatTime = HeartBeatManager.getLocalLastHeartBeatTime()
+    } else if (federationHeartbeatRequest.heartbeatType() == 2) {
+      // 查询remote心跳时间
+      lastHeartbeatTime = HeartBeatManager.getRemoteLastHeartBeatTime()
+    }
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      val data = new FederationHeartbeatResponseData()
+        .setErrorCode(Errors.NONE.code())
+        .setHeartbeatTimestampMs(lastHeartbeatTime)
+
+      new FederationHeartbeatResponse(data, request.header.apiVersion)
+    })
   }
 
   def handleLeaderAndIsrRequest(request: RequestChannel.Request): Unit = {

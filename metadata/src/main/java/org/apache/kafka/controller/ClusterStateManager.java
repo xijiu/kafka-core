@@ -1,0 +1,91 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements. See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License. You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.kafka.controller;
+
+import org.apache.kafka.metadata.ClusterState;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.apache.kafka.metadata.ClusterState.INIT;
+import static org.apache.kafka.metadata.ClusterState.STAND_ALONE;
+import static org.apache.kafka.metadata.ClusterState.FEDERATION_INIT;
+import static org.apache.kafka.metadata.ClusterState.FEDERATION_STABLE;
+import static org.apache.kafka.metadata.ClusterState.FEDERATION_DISASTER;
+
+/**
+ * 集群状态管理器
+ */
+public class ClusterStateManager {
+    private static volatile ClusterState currentClusterState = INIT;
+    private static final Map<ClusterState, Set<ClusterState>> NEXT_STATE_MAP = new HashMap<>();
+    private static int controllerEpoch = -1;
+
+    static {
+        NEXT_STATE_MAP.put(INIT, toSet(STAND_ALONE, FEDERATION_INIT));
+        NEXT_STATE_MAP.put(STAND_ALONE, toSet());
+        NEXT_STATE_MAP.put(FEDERATION_INIT, toSet(FEDERATION_STABLE, FEDERATION_DISASTER));
+        NEXT_STATE_MAP.put(FEDERATION_STABLE, toSet(FEDERATION_DISASTER));
+        NEXT_STATE_MAP.put(FEDERATION_DISASTER, toSet(FEDERATION_STABLE));
+    }
+
+    public static Set<ClusterState> toSet(ClusterState... arr) {
+        return new HashSet<>(Arrays.asList(arr));
+    }
+
+    public static void initClusterState(boolean federationMode) {
+        if (currentClusterState != INIT) {
+            return;
+        }
+
+        ClusterState targetClusterState = federationMode ? FEDERATION_INIT : STAND_ALONE;
+        changeClusterState(targetClusterState, -1);
+    }
+
+    /**
+     * 修改集群状态
+     *
+     * @param targetClusterState    目标集群状态
+     * @return  是否修改了当前集群状态标识
+     */
+    public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch) {
+        if (newControllerEpoch < controllerEpoch) {
+            return false;
+        }
+        controllerEpoch = newControllerEpoch;
+        if (targetClusterState == currentClusterState) {
+            return false;
+        }
+        Set<ClusterState> nextClusterStates = NEXT_STATE_MAP.get(currentClusterState);
+        if (nextClusterStates.contains(targetClusterState)) {
+            currentClusterState = targetClusterState;
+            System.out.println("ClusterState changed, from " + currentClusterState + ", to " + targetClusterState);
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    public static ClusterState currentState() {
+        return currentClusterState;
+    }
+
+
+}

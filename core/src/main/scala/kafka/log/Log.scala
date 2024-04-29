@@ -29,10 +29,10 @@ import java.util.regex.Pattern
 import kafka.api.{ApiVersion, KAFKA_0_10_0_IV0}
 import kafka.common.{LogSegmentOffsetOverflowException, LongRef, OffsetsOutOfOrderException, UnexpectedAppendOffsetException}
 import kafka.coordinator.group.GroupMetadata
-import kafka.coordinator.mm2.MM2OffsetMappingManager
 import kafka.log.AppendOrigin.RaftLeader
 import kafka.message.{BrokerCompressionCodec, CompressionCodec, NoCompressionCodec}
 import kafka.metrics.KafkaMetricsGroup
+import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager}
 import kafka.server.checkpoints.LeaderEpochCheckpointFile
 import kafka.server.epoch.LeaderEpochFileCache
 import kafka.server.{BrokerTopicStats, FetchDataInfo, FetchHighWatermark, FetchIsolation, FetchLogEnd, FetchTxnCommitted, LogDirFailureChannel, LogOffsetMetadata, OffsetAndEpoch, PartitionMetadataFile}
@@ -48,6 +48,8 @@ import org.apache.kafka.common.requests.OffsetsForLeaderEpochResponse.UNDEFINED_
 import org.apache.kafka.common.requests.ProduceResponse.RecordError
 import org.apache.kafka.common.utils.{Time, Utils}
 import org.apache.kafka.common.{InvalidRecordException, KafkaException, TopicPartition, Uuid}
+import org.apache.kafka.controller.ClusterStateManager
+import org.apache.kafka.metadata.ClusterState
 
 import scala.jdk.CollectionConverters._
 import scala.collection.mutable.{ArrayBuffer, ListBuffer}
@@ -1333,6 +1335,14 @@ class Log(@volatile private var _dir: File,
                 MM2OffsetMappingManager.addRecordsToCache(validRecords)
               }
 
+              // 如果当前操作的是heartbeat，那么需要实时更新最新的心跳时间
+              if (topicPartition.topic().equals(HeartBeatManager.getLocalHeartBeatTopicName)) {
+                HeartBeatManager.updateLocalLastHeartBeatTime(validRecords)
+              }
+              if (topicPartition.topic().equals(HeartBeatManager.getRemoteHeartBeatTopicName)) {
+                HeartBeatManager.updateRemoteLastHeartBeatTime(validRecords)
+              }
+
               // Increment the log end offset. We do this immediately after the append because a
               // write to the transaction index below may fail and we want to ensure that the offsets
               // of future appends still grow monotonically. The resulting transaction index inconsistency
@@ -1650,6 +1660,15 @@ class Log(@volatile private var _dir: File,
     -1L
   }
 
+  private def isSuitableClusterMode: Boolean = {
+    if (config.federationMode) {
+      val state = ClusterStateManager.currentState()
+      return state == ClusterState.FEDERATION_STABLE || state == ClusterState.FEDERATION_INIT
+    }
+
+    false
+  }
+
   def read(startOffset: Long,
            maxLength: Int,
            isolation: FetchIsolation,
@@ -1699,7 +1718,7 @@ class Log(@volatile private var _dir: File,
       // 1. 当前topic是远端topic
       // 2. 当前高可用模式是联邦模式
       // 3. 请求来自consumer端
-      if (isRemoteTopic && config.federationMode && isFromConsumer(isolation)) {
+      if (isRemoteTopic && isSuitableClusterMode && isFromConsumer(isolation)) {
         val limitOffset = queryLimitOffset(clientMetadata)
         // 这种情况需要返回control消息
         if (limitOffset >= 0) {

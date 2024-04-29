@@ -20,6 +20,7 @@ package kafka.server
 import kafka.cluster.Partition
 import kafka.coordinator.group.GroupCoordinator
 import kafka.coordinator.transaction.TransactionCoordinator
+import kafka.mm2.MM2OffsetMappingManager
 import kafka.network.RequestChannel
 import kafka.server.QuotaFactory.QuotaManagers
 import kafka.utils.Logging
@@ -47,6 +48,8 @@ object RequestHandlerHelper {
         groupCoordinator.onElection(partition.partitionId, partition.getLeaderEpoch)
       else if (partition.topic == Topic.TRANSACTION_STATE_TOPIC_NAME)
         txnCoordinator.onElection(partition.partitionId, partition.getLeaderEpoch)
+      else if (partition.topic == MM2OffsetMappingManager.getMappingTopicName)
+        MM2OffsetMappingManager.scheduleLoadGroupAndOffsets(partition.partitionId, partition.getLeaderEpoch)
     }
 
     updatedFollowers.foreach { partition =>
@@ -54,6 +57,8 @@ object RequestHandlerHelper {
         groupCoordinator.onResignation(partition.partitionId, Some(partition.getLeaderEpoch))
       else if (partition.topic == Topic.TRANSACTION_STATE_TOPIC_NAME)
         txnCoordinator.onResignation(partition.partitionId, Some(partition.getLeaderEpoch))
+      else if (partition.topic == MM2OffsetMappingManager.getMappingTopicName)
+        MM2OffsetMappingManager.scheduleLoadGroupAndOffsets(partition.partitionId, partition.getLeaderEpoch)
     }
 
     // 对于topic xxx.checkpoints.internal，make leader与make follower的动作是一致的，

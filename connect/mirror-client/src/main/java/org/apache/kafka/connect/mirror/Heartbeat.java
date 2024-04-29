@@ -92,16 +92,19 @@ public class Heartbeat {
     }
 
     public static Heartbeat deserializeRecord(ConsumerRecord<byte[], byte[]> record) {
-        ByteBuffer value = ByteBuffer.wrap(record.value());
+        return deserializeRecord(ByteBuffer.wrap(record.key()), ByteBuffer.wrap(record.value()));
+    }
+
+    public static Heartbeat deserializeRecord(ByteBuffer key, ByteBuffer value) {
         Struct headerStruct = HEADER_SCHEMA.read(value);
         short version = headerStruct.getShort(VERSION_KEY);
         Struct valueStruct = valueSchema(version).read(value);
         long timestamp = valueStruct.getLong(TIMESTAMP_KEY);
-        Struct keyStruct = KEY_SCHEMA.read(ByteBuffer.wrap(record.key()));
+        Struct keyStruct = KEY_SCHEMA.read(key);
         String sourceClusterAlias = keyStruct.getString(SOURCE_CLUSTER_ALIAS_KEY);
-        String targetClusterAlias = keyStruct.getString(TARGET_CLUSTER_ALIAS_KEY); 
-        return new Heartbeat(sourceClusterAlias, targetClusterAlias, timestamp);    
-    } 
+        String targetClusterAlias = keyStruct.getString(TARGET_CLUSTER_ALIAS_KEY);
+        return new Heartbeat(sourceClusterAlias, targetClusterAlias, timestamp);
+    }
 
     private Struct headerStruct(short version) {
         Struct struct = new Struct(HEADER_SCHEMA);

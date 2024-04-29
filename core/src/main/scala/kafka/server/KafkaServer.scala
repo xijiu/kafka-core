@@ -26,10 +26,10 @@ import kafka.cluster.Broker
 import kafka.common.{GenerateBrokerIdException, InconsistentBrokerIdException, InconsistentClusterIdException}
 import kafka.controller.KafkaController
 import kafka.coordinator.group.GroupCoordinator
-import kafka.coordinator.mm2.MM2OffsetMappingManager
 import kafka.coordinator.transaction.{ProducerIdManager, TransactionCoordinator}
 import kafka.log.LogManager
 import kafka.metrics.{KafkaMetricsReporter, KafkaYammerMetrics}
+import kafka.mm2.MM2OffsetMappingManager
 import kafka.network.SocketServer
 import kafka.security.CredentialProvider
 import kafka.server.metadata.ZkConfigRepository
@@ -48,6 +48,7 @@ import org.apache.kafka.common.security.token.delegation.internals.DelegationTok
 import org.apache.kafka.common.security.{JaasContext, JaasUtils}
 import org.apache.kafka.common.utils.{AppInfoParser, LogContext, Time}
 import org.apache.kafka.common.{Endpoint, Node}
+import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.metadata.BrokerState
 import org.apache.kafka.server.authorizer.Authorizer
 import org.apache.zookeeper.client.ZKClientConfig
@@ -186,6 +187,8 @@ class KafkaServer(
       val canStartup = isStartingUp.compareAndSet(false, true)
       if (canStartup) {
         brokerState.set(BrokerState.STARTING)
+        // 初始化集群状态
+        ClusterStateManager.initClusterState(config.federationMode)
 
         /* setup zookeeper */
         initZkClient(time)

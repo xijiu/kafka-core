@@ -18,7 +18,6 @@ package kafka.controller
 
 import java.net.SocketTimeoutException
 import java.util.concurrent.{BlockingQueue, LinkedBlockingQueue, TimeUnit}
-
 import com.yammer.metrics.core.{Gauge, Timer}
 import kafka.api._
 import kafka.cluster.Broker
@@ -33,11 +32,12 @@ import org.apache.kafka.common.metrics.Metrics
 import org.apache.kafka.common.network._
 import org.apache.kafka.common.protocol.{ApiKeys, Errors}
 import org.apache.kafka.common.message.UpdateMetadataRequestData.{UpdateMetadataBroker, UpdateMetadataEndpoint, UpdateMetadataPartitionState}
-import org.apache.kafka.common.requests._
+import org.apache.kafka.common.requests.{FederationClusterStateResponse, _}
 import org.apache.kafka.common.security.JaasContext
 import org.apache.kafka.common.security.auth.SecurityProtocol
 import org.apache.kafka.common.utils.{LogContext, Time}
 import org.apache.kafka.common.{KafkaException, Node, Reconfigurable, TopicPartition, Uuid}
+import org.apache.kafka.controller.ClusterStateManager
 
 import scala.jdk.CollectionConverters._
 import scala.collection.mutable.HashMap
@@ -265,8 +265,10 @@ class RequestSendThread(val controllerId: Int,
       if (clientResponse != null) {
         val requestHeader = clientResponse.requestHeader
         val api = requestHeader.apiKey
-        if (api != ApiKeys.LEADER_AND_ISR && api != ApiKeys.STOP_REPLICA && api != ApiKeys.UPDATE_METADATA)
+        if (api != ApiKeys.LEADER_AND_ISR && api != ApiKeys.STOP_REPLICA
+          && api != ApiKeys.UPDATE_METADATA && api != ApiKeys.FEDERATION_HEARTBEAT) {
           throw new KafkaException(s"Unexpected apiKey received: $apiKey")
+        }
 
         val response = clientResponse.responseBody
 
@@ -649,12 +651,32 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     stopReplicaRequestMap.clear()
   }
 
+  def sendClusterStateRequests(controllerEpoch: Int): Unit = {
+    val liveBrokerIds = controllerContext.liveBrokerIds
+//    stateChangeLog.info(s"Sending cluster state request to brokers $liveBrokerIds ")
+
+    val updateMetadataRequestVersion: Short = 5
+
+    liveBrokerIds.foreach { brokerId =>
+      val brokerEpoch = controllerContext.liveBrokerIdAndEpochs(brokerId)
+      val updateMetadataRequestBuilder = new FederationClusterStateRequest.Builder(updateMetadataRequestVersion,
+        controllerId, controllerEpoch, brokerEpoch, ClusterStateManager.currentState().value)
+
+      sendRequest(brokerId, updateMetadataRequestBuilder, (r: AbstractResponse) => {
+        val federationClusterStateResponse = r.asInstanceOf[FederationClusterStateResponse]
+        val result = federationClusterStateResponse.data().result()
+        println(s"federationClusterStateResponse broker is $brokerId, result is $result")
+      })
+    }
+  }
+
   def sendRequestsToBrokers(controllerEpoch: Int): Unit = {
     try {
       val stateChangeLog = stateChangeLogger.withControllerEpoch(controllerEpoch)
       sendLeaderAndIsrRequest(controllerEpoch, stateChangeLog)
       sendUpdateMetadataRequests(controllerEpoch, stateChangeLog)
       sendStopReplicaRequests(controllerEpoch, stateChangeLog)
+      sendClusterStateRequests(controllerEpoch)
     } catch {
       case e: Throwable =>
         if (leaderAndIsrRequestMap.nonEmpty) {

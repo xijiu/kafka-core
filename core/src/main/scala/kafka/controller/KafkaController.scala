@@ -107,6 +107,7 @@ class KafkaController(val config: KafkaConfig,
     new ControllerBrokerRequestBatch(config, controllerChannelManager, eventManager, controllerContext, stateChangeLogger))
   val topicDeletionManager = new TopicDeletionManager(config, controllerContext, replicaStateMachine,
     partitionStateMachine, new ControllerDeletionClient(this, zkClient))
+  private val federationHeartbeatManager = new FederationHeartbeatManager(config, controllerChannelManager, controllerContext, brokerRequestBatch)
 
   private val controllerChangeHandler = new ControllerChangeHandler(eventManager)
   private val brokerChangeHandler = new BrokerChangeHandler(eventManager)
@@ -131,6 +132,9 @@ class KafkaController(val config: KafkaConfig,
 
   /* single-thread scheduler to clean expired tokens */
   private val tokenCleanScheduler = new KafkaScheduler(threads = 1, threadNamePrefix = "delegation-token-cleaner")
+
+  /* federationMode */
+  private val federationHeartbeatScheduler = new KafkaScheduler(threads = 1, threadNamePrefix = "federation-heartbeat")
 
   newGauge("ActiveControllerCount", () => if (isActive) 1 else 0)
   newGauge("OfflinePartitionsCount", () => offlinePartitionCount)
@@ -280,6 +284,17 @@ class KafkaController(val config: KafkaConfig,
         fun = () => tokenManager.expireTokens(),
         period = config.delegationTokenExpiryCheckIntervalMs,
         unit = TimeUnit.MILLISECONDS)
+    }
+
+    if (config.federationMode) {
+      info("starting the federation heartbeat scheduler")
+      federationHeartbeatScheduler.startup()
+      federationHeartbeatScheduler.schedule(name = "federation-heartbeat",
+        fun = () => federationHeartbeatManager.collectAndMarkClusterState(
+          controllerContext.partitionsLeadershipInfo,
+          controllerContext.liveBrokerIds),
+        period = 10,
+        unit = TimeUnit.SECONDS)
     }
   }
 
