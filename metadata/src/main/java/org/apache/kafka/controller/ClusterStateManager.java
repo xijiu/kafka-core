@@ -56,16 +56,21 @@ public class ClusterStateManager {
         }
 
         ClusterState targetClusterState = federationMode ? FEDERATION_INIT : STAND_ALONE;
-        changeClusterState(targetClusterState, -1);
+        changeClusterState(targetClusterState, -1, null);
     }
 
+
+    public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch) {
+        return changeClusterState(targetClusterState, newControllerEpoch, null);
+    }
     /**
      * 修改集群状态
      *
      * @param targetClusterState    目标集群状态
      * @return  是否修改了当前集群状态标识
      */
-    public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch) {
+    public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch,
+                                                          ClusterStateChangeListener changeListener) {
         if (newControllerEpoch < controllerEpoch) {
             return false;
         }
@@ -77,6 +82,9 @@ public class ClusterStateManager {
         if (nextClusterStates.contains(targetClusterState)) {
             ClusterState oldClusterState = currentClusterState;
             currentClusterState = targetClusterState;
+            if (changeListener != null) {
+                changeListener.onStateChange(oldClusterState, currentClusterState);
+            }
             System.out.println("for test ::: ClusterState changed, from " + oldClusterState + ", to " + targetClusterState);
             return true;
         } else {
@@ -88,5 +96,8 @@ public class ClusterStateManager {
         return currentClusterState;
     }
 
+    public interface ClusterStateChangeListener {
+        void onStateChange(ClusterState oldState, ClusterState newState);
+    }
 
 }

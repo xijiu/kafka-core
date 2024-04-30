@@ -374,6 +374,7 @@ object KafkaConfig {
   val RequestTimeoutMsProp = CommonClientConfigs.REQUEST_TIMEOUT_MS_CONFIG
   val ConnectionSetupTimeoutMsProp = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MS_CONFIG
   val ConnectionSetupTimeoutMaxMsProp = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_CONFIG
+  val FederationClusterState = "federation.cluster.state"
   val FederationModeProp = "federation.mode"
   val FederationLocalClusterNameProp = "federation.local.cluster.name"
   val FederationRemoteClusterNameProp = "federation.remote.cluster.name"

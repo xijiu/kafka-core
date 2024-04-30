@@ -17,12 +17,14 @@
 package kafka.controller
 
 import kafka.mm2.HeartBeatManager
-import kafka.server.KafkaConfig
+import kafka.server.{ConfigEntityName, ConfigType, KafkaConfig}
+import kafka.zk.AdminZkClient
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.requests.{AbstractResponse, FederationHeartbeatRequest, FederationHeartbeatResponse}
 import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.metadata.ClusterState
 
+import java.util.Properties
 import scala.collection.Map
 
 /**
@@ -31,7 +33,8 @@ import scala.collection.Map
 class FederationHeartbeatManager(config: KafkaConfig,
                                  controllerChannelManager: ControllerChannelManager,
                                  controllerContext: ControllerContext,
-                                 brokerRequestBatch: ControllerBrokerRequestBatch) {
+                                 brokerRequestBatch: ControllerBrokerRequestBatch,
+                                 adminZkClient: AdminZkClient) {
 
   /* 本地heartbeats的最近一次的心跳时间 */
   @volatile
@@ -43,7 +46,19 @@ class FederationHeartbeatManager(config: KafkaConfig,
 
   private val federationTimeoutMs = 30 * 1000
 
-
+  def initClusterStateOnControllerFailover(): Unit = {
+    val currState = ClusterStateManager.currentState()
+    if (currState == ClusterState.FEDERATION_INIT) {
+      val properties = adminZkClient.fetchEntityConfig(ConfigType.Broker, ConfigEntityName.Default)
+      val zkClusterState = properties.getProperty(KafkaConfig.FederationClusterState)
+      println(s"for test ::: zkClusterState is $zkClusterState")
+      if (zkClusterState != null && zkClusterState.nonEmpty) {
+        if (zkClusterState == ClusterState.FEDERATION_DISASTER.value.toString) {
+          changeClusterState(ClusterState.FEDERATION_DISASTER)
+        }
+      }
+    }
+  }
 
   def collectAndMarkClusterState(partitionLeadershipMap :Map[TopicPartition, LeaderIsrAndControllerEpoch]): Unit = {
     if (!config.federationMode) {
@@ -79,7 +94,15 @@ class FederationHeartbeatManager(config: KafkaConfig,
   }
 
   private def changeClusterState(targetClusterState: ClusterState): Unit = {
-    val result = ClusterStateManager.changeClusterState(targetClusterState, controllerContext.epoch)
+    val result = ClusterStateManager.changeClusterState(targetClusterState, controllerContext.epoch,
+      (oldState: ClusterState, newState: ClusterState) => {
+        if (oldState != newState
+          && (newState == ClusterState.FEDERATION_DISASTER || newState == ClusterState.FEDERATION_STABLE)) {
+          val configs: Properties = new Properties()
+          configs.put(KafkaConfig.FederationClusterState, newState.value.toString)
+          adminZkClient.changeBrokerConfig(Option.empty, configs)
+        }
+      })
     if (result) {
       syncClusterStateToBrokers()
     }

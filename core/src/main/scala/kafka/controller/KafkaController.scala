@@ -107,7 +107,7 @@ class KafkaController(val config: KafkaConfig,
     new ControllerBrokerRequestBatch(config, controllerChannelManager, eventManager, controllerContext, stateChangeLogger))
   val topicDeletionManager = new TopicDeletionManager(config, controllerContext, replicaStateMachine,
     partitionStateMachine, new ControllerDeletionClient(this, zkClient))
-  private val federationHeartbeatManager = new FederationHeartbeatManager(config, controllerChannelManager, controllerContext, brokerRequestBatch)
+  private val federationHeartbeatManager = new FederationHeartbeatManager(config, controllerChannelManager, controllerContext, brokerRequestBatch, new AdminZkClient(zkClient))
   private val federationGroupOffsetManager = new FederationGroupOffsetManager(config, controllerChannelManager, controllerContext, brokerRequestBatch)
 
   private val controllerChangeHandler = new ControllerChangeHandler(eventManager)
@@ -290,6 +290,7 @@ class KafkaController(val config: KafkaConfig,
 
     if (config.federationMode) {
       info("starting the federation heartbeat scheduler")
+      federationHeartbeatManager.initClusterStateOnControllerFailover()
       federationHeartbeatScheduler.startup()
       federationHeartbeatScheduler.schedule(name = "federation-heartbeat",
         fun = () => federationHeartbeatManager.collectAndMarkClusterState(controllerContext.partitionsLeadershipInfo),
