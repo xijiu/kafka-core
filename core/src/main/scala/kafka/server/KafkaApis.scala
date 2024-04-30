@@ -25,7 +25,7 @@ import kafka.coordinator.group._
 import kafka.coordinator.transaction.{InitProducerIdResult, TransactionCoordinator}
 import kafka.log.AppendOrigin
 import kafka.message.ZStdCompressionCodec
-import kafka.mm2.HeartBeatManager
+import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager}
 import kafka.network.RequestChannel
 import kafka.security.authorizer.AuthorizerUtils
 import kafka.server.QuotaFactory.{QuotaManagers, UnboundedQuota}
@@ -65,7 +65,7 @@ import org.apache.kafka.common.replica.ClientMetadata
 import org.apache.kafka.common.replica.ClientMetadata.DefaultClientMetadata
 import org.apache.kafka.common.requests.FindCoordinatorRequest.CoordinatorType
 import org.apache.kafka.common.requests.ProduceResponse.PartitionResponse
-import org.apache.kafka.common.requests._
+import org.apache.kafka.common.requests.{FederationGroupOffsetRequest, _}
 import org.apache.kafka.common.resource.Resource.CLUSTER_NAME
 import org.apache.kafka.common.resource.ResourceType._
 import org.apache.kafka.common.resource.{Resource, ResourceType}
@@ -225,6 +225,7 @@ class KafkaApis(val requestChannel: RequestChannel,
         case ApiKeys.UNREGISTER_BROKER => maybeForwardToController(request, handleUnregisterBrokerRequest)
         case ApiKeys.FEDERATION_HEARTBEAT => handleFederationHeartbeat(request)
         case ApiKeys.FEDERATION_CLUSTER_STATE => handleFederationClusterState(request)
+        case ApiKeys.FEDERATION_GROUP_OFFSET => handleFederationGroupOffset(request)
         case _ => throw new IllegalStateException(s"No handler for request api key ${request.header.apiKey}")
       }
     } catch {
@@ -238,6 +239,41 @@ class KafkaApis(val requestChannel: RequestChannel,
       // The local completion time may be set while processing the request. Only record it if it's unset.
       if (request.apiLocalCompleteTimeNanos < 0)
         request.apiLocalCompleteTimeNanos = time.nanoseconds
+    }
+  }
+
+  private def handleFederationGroupOffset(request: RequestChannel.Request): Unit = {
+    val groupOffsetRequest = request.body[FederationGroupOffsetRequest]
+
+    // controller需要收集offset
+    def collectGroupOffset(): Unit = {
+      val groupOffsetList = MM2OffsetMappingManager.toGroupOffsetList
+      requestHelper.sendResponseMaybeThrottle(request, _ => {
+        val data = new FederationGroupOffsetResponseData()
+          .setErrorCode(Errors.NONE.code())
+          .setGroupOffsets(groupOffsetList)
+
+        new FederationGroupOffsetResponse(data, request.header.apiVersion)
+      })
+    }
+
+    def receiveGroupOffsetFromController(): Unit = {
+      // 存储下controller同步过来的offset
+      MM2OffsetMappingManager.syncControllerGroupOffset(groupOffsetRequest.groupOffsets(), groupOffsetRequest.controllerEpoch())
+      requestHelper.sendResponseMaybeThrottle(request, _ => {
+        val data = new FederationGroupOffsetResponseData()
+          .setErrorCode(Errors.NONE.code())
+        new FederationGroupOffsetResponse(data, request.header.apiVersion)
+      })
+    }
+
+    val requestType = groupOffsetRequest.requestType()
+    if (requestType == 1) {
+      collectGroupOffset()
+    } else if (requestType == 2) {
+      receiveGroupOffsetFromController()
+    } else {
+      println(s"for test ::: error $requestType")
     }
   }
 

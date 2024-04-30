@@ -23,7 +23,7 @@ import org.apache.kafka.common.requests.{AbstractResponse, FederationHeartbeatRe
 import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.metadata.ClusterState
 
-import scala.collection.{Map, Set}
+import scala.collection.Map
 
 /**
  * 管理集群之间的心跳控制器，如果心跳超时的话，将会改变集群状态
@@ -45,7 +45,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
 
 
 
-  def collectAndMarkClusterState(partitionLeadershipMap :Map[TopicPartition, LeaderIsrAndControllerEpoch], brokerIds :Set[Int]): Unit = {
+  def collectAndMarkClusterState(partitionLeadershipMap :Map[TopicPartition, LeaderIsrAndControllerEpoch]): Unit = {
     if (!config.federationMode) {
       return
     }
@@ -67,13 +67,13 @@ class FederationHeartbeatManager(config: KafkaConfig,
       currState match {
         case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_DISASTER =>
           changeClusterState(ClusterState.FEDERATION_STABLE)
+        case _ =>
       }
     } else {
       currState match {
-        case ClusterState.FEDERATION_INIT =>
-        case ClusterState.FEDERATION_DISASTER =>
         case ClusterState.FEDERATION_STABLE =>
           changeClusterState(ClusterState.FEDERATION_DISASTER)
+        case _ =>
       }
     }
   }
@@ -86,7 +86,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
   }
 
   private def syncClusterStateToBrokers(): Unit = {
-    brokerRequestBatch.sendClusterStateRequests(controllerContext.epoch)
+    brokerRequestBatch.syncClusterStateRequests(controllerContext.epoch)
   }
 
   private def isFederationConnected: Boolean = {
@@ -107,35 +107,35 @@ class FederationHeartbeatManager(config: KafkaConfig,
     var localHeartLeaderAndIsr :LeaderIsrAndControllerEpoch = null
     var remoteHeartLeaderAndIsr :LeaderIsrAndControllerEpoch = null
     partitionLeadershipMap.foreach { case (topicPartition, leaderIsrAndControllerEpoch) =>
-      if (topicPartition.topic().equals(HeartBeatManager.getLocalHeartBeatTopicName())) {
+      if (topicPartition.topic().equals(HeartBeatManager.getLocalHeartBeatTopicName)) {
         localHeartLeaderAndIsr = leaderIsrAndControllerEpoch
-      } else if (topicPartition.topic().equals(HeartBeatManager.getRemoteHeartBeatTopicName())) {
+      } else if (topicPartition.topic().equals(HeartBeatManager.getRemoteHeartBeatTopicName)) {
         remoteHeartLeaderAndIsr = leaderIsrAndControllerEpoch
       }
     }
 
     if (localHeartLeaderAndIsr != null) {
       val brokerId = localHeartLeaderAndIsr.leaderAndIsr.leader
-      val leaderAndIsrRequestBuilder = new FederationHeartbeatRequest.Builder(5, 0, 0, 0, 1)
+      val leaderAndIsrRequestBuilder = new FederationHeartbeatRequest.Builder(1, 0, 0, 0, 1)
       controllerChannelManager.sendRequest(brokerId, leaderAndIsrRequestBuilder, (r: AbstractResponse) => {
         val federationHeartbeatResponse = r.asInstanceOf[FederationHeartbeatResponse]
         val lastTimestamp = federationHeartbeatResponse.data().heartbeatTimestampMs()
+        println(s"for test ::: local lastHeartbeatTime is $localLastHeartbeatTime")
         if (lastTimestamp > 0) {
           localLastHeartbeatTime = lastTimestamp
-          println(s"for test ::: local lastHeartbeatTime is $localLastHeartbeatTime")
         }
       })
     }
 
     if (remoteHeartLeaderAndIsr != null) {
       val brokerId = remoteHeartLeaderAndIsr.leaderAndIsr.leader
-      val leaderAndIsrRequestBuilder = new FederationHeartbeatRequest.Builder(5, 0, 0, 0, 2)
+      val leaderAndIsrRequestBuilder = new FederationHeartbeatRequest.Builder(1, 0, 0, 0, 2)
       controllerChannelManager.sendRequest(brokerId, leaderAndIsrRequestBuilder, (r: AbstractResponse) => {
         val federationHeartbeatResponse = r.asInstanceOf[FederationHeartbeatResponse]
         val lastTimestamp = federationHeartbeatResponse.data().heartbeatTimestampMs()
+        println(s"for test ::: remote remoteHeartbeatTime is $remoteLastHeartbeatTime")
         if (lastTimestamp > 0) {
           remoteLastHeartbeatTime = lastTimestamp
-          println(s"for test ::: remote remoteHeartbeatTime is $remoteLastHeartbeatTime")
         }
       })
     }

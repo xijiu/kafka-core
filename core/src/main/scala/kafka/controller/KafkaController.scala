@@ -108,6 +108,7 @@ class KafkaController(val config: KafkaConfig,
   val topicDeletionManager = new TopicDeletionManager(config, controllerContext, replicaStateMachine,
     partitionStateMachine, new ControllerDeletionClient(this, zkClient))
   private val federationHeartbeatManager = new FederationHeartbeatManager(config, controllerChannelManager, controllerContext, brokerRequestBatch)
+  private val federationGroupOffsetManager = new FederationGroupOffsetManager(config, controllerChannelManager, controllerContext, brokerRequestBatch)
 
   private val controllerChangeHandler = new ControllerChangeHandler(eventManager)
   private val brokerChangeHandler = new BrokerChangeHandler(eventManager)
@@ -135,6 +136,7 @@ class KafkaController(val config: KafkaConfig,
 
   /* federationMode */
   private val federationHeartbeatScheduler = new KafkaScheduler(threads = 1, threadNamePrefix = "federation-heartbeat")
+  private val federationGroupOffsetScheduler = new KafkaScheduler(threads = 1, threadNamePrefix = "federation-group-offset")
 
   newGauge("ActiveControllerCount", () => if (isActive) 1 else 0)
   newGauge("OfflinePartitionsCount", () => offlinePartitionCount)
@@ -290,11 +292,17 @@ class KafkaController(val config: KafkaConfig,
       info("starting the federation heartbeat scheduler")
       federationHeartbeatScheduler.startup()
       federationHeartbeatScheduler.schedule(name = "federation-heartbeat",
-        fun = () => federationHeartbeatManager.collectAndMarkClusterState(
-          controllerContext.partitionsLeadershipInfo,
-          controllerContext.liveBrokerIds),
+        fun = () => federationHeartbeatManager.collectAndMarkClusterState(controllerContext.partitionsLeadershipInfo),
         period = 10,
         unit = TimeUnit.SECONDS)
+
+      info("starting the federation group offset scheduler")
+      federationGroupOffsetScheduler.startup()
+      federationGroupOffsetScheduler.schedule(name = "federation-group-offset",
+        fun = () => federationGroupOffsetManager.collectAndMarkClusterState(
+          controllerContext.partitionsLeadershipInfo),
+        period = 10,
+        unit = TimeUnit.MINUTES)
     }
   }
 
@@ -485,6 +493,12 @@ class KafkaController(val config: KafkaConfig,
     // stop token expiry check scheduler
     if (tokenCleanScheduler.isStarted)
       tokenCleanScheduler.shutdown()
+
+    if (federationHeartbeatScheduler.isStarted)
+      federationHeartbeatScheduler.shutdown()
+
+    if (federationGroupOffsetScheduler.isStarted)
+      federationGroupOffsetScheduler.shutdown()
 
     // de-register partition ISR listener for on-going partition reassignment task
     unregisterPartitionReassignmentIsrChangeHandlers()

@@ -19,13 +19,16 @@ package kafka.mm2
 import kafka.server.{FetchLogEnd, KafkaConfig, ReplicaManager}
 import kafka.utils.{KafkaScheduler, Logging}
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.message.{FederationGroupOffsetRequestData, FederationGroupOffsetResponseData}
 import org.apache.kafka.common.record.{FileRecords, MemoryRecords}
 import org.apache.kafka.common.utils.Time
 import org.apache.kafka.connect.mirror.Checkpoint
 
 import java.nio.ByteBuffer
+import java.util
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import scala.collection.mutable
 import scala.jdk.CollectionConverters.IterableHasAsScala
 
 
@@ -36,6 +39,12 @@ import scala.jdk.CollectionConverters.IterableHasAsScala
 object MM2OffsetMappingManager extends Logging {
 
   private val TOPIC_SUFFIX = ".checkpoints.internal"
+
+  @volatile
+  private var controllerEpoch: Int = -1
+
+  @volatile
+  private var controllerOffsetMap: mutable.Map[String, mutable.Map[TopicPartition, Offsets]] = mutable.Map()
 
   @volatile
   private var mappingTopicName :Option[String] = None
@@ -57,12 +66,49 @@ object MM2OffsetMappingManager extends Logging {
 
   var time: Time = null
 
+  private class Offsets(val upstreamOffset: Long,
+                        val downstreamOffset: Long) {}
+
+  def syncControllerGroupOffset(groupOffsetRequests: util.List[FederationGroupOffsetRequestData.GroupOffsetRequest],
+                                newControllerEpoch: Int): Unit = synchronized {
+    if (newControllerEpoch < controllerEpoch) {
+      return
+    }
+    val resultMap = mutable.Map.newBuilder[String, mutable.Map[TopicPartition, Offsets]]
+    groupOffsetRequests.asScala.toList
+      .flatMap { request =>
+        val group = request.group
+        val topicPartition = new TopicPartition(request.topic, request.partition)
+        val offsets = new Offsets(request.upstreamOffset, request.downstreamOffset)
+        Seq((group, (topicPartition, offsets)))}
+      .groupMap(_._1)(_._2)
+      .view
+      .mapValues(_.toMap)
+      .foreach { case (group, offsetsMap) =>
+        resultMap += (group -> mutable.Map.from(offsetsMap))
+      }
+    controllerOffsetMap = resultMap.result()
+    controllerEpoch = newControllerEpoch
+    println(s"for test ::: receive syncControllerGroupOffset $controllerOffsetMap")
+  }
+
+  /**
+   * 用来判断controller是否将元数据同步给了当前的broker
+   */
+  def isControllerSyncGroupOffset(): Boolean = {
+    controllerEpoch >= 0
+  }
+
   def initialize(configVar: KafkaConfig,
                  replicaManagerVar: ReplicaManager,
                  timeVar: Time): Unit = {
     config = configVar
     replicaManager = replicaManagerVar
     time = timeVar
+  }
+
+  def startup(): Unit = {
+    scheduler.startup()
   }
 
   def getMappingTopicName: String = {
@@ -78,15 +124,31 @@ object MM2OffsetMappingManager extends Logging {
 
 
   def queryLocalCommitOffset(groupId: String, topicPartition: TopicPartition): Long = {
-    val topicPartitionMap = offsetMappingMap.get(groupId)
+    val topicPartitionMap = controllerOffsetMap.get(groupId)
     if (topicPartitionMap != null) {
-      val checkpoint = topicPartitionMap.get(topicPartition)
-      if (checkpoint != null) {
-        return checkpoint.downstreamOffset()
+      val offsets = topicPartitionMap.get(topicPartition)
+      if (offsets != null) {
+        return offsets.downstreamOffset
       }
     }
 
     -1L
+  }
+
+  def toGroupOffsetList: util.List[FederationGroupOffsetResponseData.GroupOffset] = {
+    val result = new util.ArrayList[FederationGroupOffsetResponseData.GroupOffset]()
+    offsetMappingMap.forEach { (groupId, innerMap) =>
+      innerMap.forEach { (topicPartition, checkpoint) =>
+        val groupOffset = new FederationGroupOffsetResponseData.GroupOffset
+        groupOffset.setGroup(groupId)
+        groupOffset.setTopic(topicPartition.topic())
+        groupOffset.setPartition(topicPartition.partition())
+        groupOffset.setUpstreamOffset(checkpoint.upstreamOffset())
+        groupOffset.setDownstreamOffset(checkpoint.downstreamOffset())
+        result.add(groupOffset)
+      }
+    }
+    result
   }
 
   def scheduleLoadGroupAndOffsets(offsetsPartition: Int, coordinatorEpoch: Int): Unit = {

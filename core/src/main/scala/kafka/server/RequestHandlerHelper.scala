@@ -57,8 +57,6 @@ object RequestHandlerHelper {
         groupCoordinator.onResignation(partition.partitionId, Some(partition.getLeaderEpoch))
       else if (partition.topic == Topic.TRANSACTION_STATE_TOPIC_NAME)
         txnCoordinator.onResignation(partition.partitionId, Some(partition.getLeaderEpoch))
-      else if (partition.topic == MM2OffsetMappingManager.getMappingTopicName)
-        MM2OffsetMappingManager.scheduleLoadGroupAndOffsets(partition.partitionId, partition.getLeaderEpoch)
     }
 
     // 对于topic xxx.checkpoints.internal，make leader与make follower的动作是一致的，

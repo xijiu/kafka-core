@@ -1724,6 +1724,14 @@ class Log(@volatile private var _dir: File,
         if (limitOffset >= 0) {
           val segment = segmentEntry.getValue
           return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
+        } else {
+          // limitOffset == -1，这种情况有2种case
+          // 1. remote cluster确实没有该group进行消费的记录，因此直接返回该group真实的数据即可
+          // 2. remote cluster可能有该group的消费记录，但是controller还没来得及同步，
+          //    这种case通常发生在broker刚刚启动的时候，持续的时间很短，需要返回empty
+          if (!MM2OffsetMappingManager.isControllerSyncGroupOffset()) {
+            return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
+          }
         }
       }
 

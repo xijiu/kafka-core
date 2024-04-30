@@ -26,6 +26,7 @@ import kafka.server.KafkaConfig
 import kafka.utils._
 import kafka.utils.Implicits._
 import org.apache.kafka.clients._
+import org.apache.kafka.common.message.FederationGroupOffsetResponseData
 import org.apache.kafka.common.message.LeaderAndIsrRequestData.LeaderAndIsrPartitionState
 import org.apache.kafka.common.message.StopReplicaRequestData.{StopReplicaPartitionState, StopReplicaTopicState}
 import org.apache.kafka.common.metrics.Metrics
@@ -266,7 +267,8 @@ class RequestSendThread(val controllerId: Int,
         val requestHeader = clientResponse.requestHeader
         val api = requestHeader.apiKey
         if (api != ApiKeys.LEADER_AND_ISR && api != ApiKeys.STOP_REPLICA
-          && api != ApiKeys.UPDATE_METADATA && api != ApiKeys.FEDERATION_HEARTBEAT) {
+          && api != ApiKeys.UPDATE_METADATA && api != ApiKeys.FEDERATION_HEARTBEAT
+          && api != ApiKeys.FEDERATION_CLUSTER_STATE && api != ApiKeys.FEDERATION_GROUP_OFFSET) {
           throw new KafkaException(s"Unexpected apiKey received: $apiKey")
         }
 
@@ -651,7 +653,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     stopReplicaRequestMap.clear()
   }
 
-  def sendClusterStateRequests(controllerEpoch: Int): Unit = {
+  def syncClusterStateRequests(controllerEpoch: Int): Unit = {
     val liveBrokerIds = controllerContext.liveBrokerIds
 //    stateChangeLog.info(s"Sending cluster state request to brokers $liveBrokerIds ")
 
@@ -670,13 +672,36 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     }
   }
 
+  def syncGroupOffsetsToAllBrokers(controllerEpoch: Int): Unit = {
+    val groupOffsetRequests = FederationGroupOffsetManager.groupOffsetList
+    if (groupOffsetRequests == null || groupOffsetRequests.size() == 0) {
+      return
+    }
+
+    val groupOffsetRequestBuilder = new FederationGroupOffsetRequest.Builder(1, controllerId,
+      controllerEpoch, 0, 2, groupOffsetRequests)
+
+    val liveBrokerIds = controllerContext.liveBrokerIds
+    liveBrokerIds.foreach { brokerId =>
+      sendRequest(brokerId, groupOffsetRequestBuilder, (r: AbstractResponse) => {
+        val federationGroupOffsetResponseData = r.asInstanceOf[FederationGroupOffsetResponseData]
+        println(s"federationClusterStateResponse broker is $brokerId, errorCode is ${federationGroupOffsetResponseData.errorCode()}")
+      })
+    }
+  }
+
+
+  /**
+   * 在发生元数据变动时，将会调用此方法
+   */
   def sendRequestsToBrokers(controllerEpoch: Int): Unit = {
     try {
       val stateChangeLog = stateChangeLogger.withControllerEpoch(controllerEpoch)
       sendLeaderAndIsrRequest(controllerEpoch, stateChangeLog)
       sendUpdateMetadataRequests(controllerEpoch, stateChangeLog)
       sendStopReplicaRequests(controllerEpoch, stateChangeLog)
-      sendClusterStateRequests(controllerEpoch)
+      syncClusterStateRequests(controllerEpoch)
+      syncGroupOffsetsToAllBrokers(controllerEpoch)
     } catch {
       case e: Throwable =>
         if (leaderAndIsrRequestMap.nonEmpty) {

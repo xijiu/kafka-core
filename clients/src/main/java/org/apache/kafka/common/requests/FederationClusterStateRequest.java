@@ -18,8 +18,6 @@ package org.apache.kafka.common.requests;
 
 import org.apache.kafka.common.message.FederationClusterStateRequestData;
 import org.apache.kafka.common.message.FederationClusterStateResponseData;
-import org.apache.kafka.common.message.FederationHeartbeatRequestData;
-import org.apache.kafka.common.message.FederationHeartbeatResponseData;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.ByteBufferAccessor;
 import org.apache.kafka.common.protocol.Errors;

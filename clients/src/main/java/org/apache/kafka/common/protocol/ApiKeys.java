@@ -107,7 +107,8 @@ public enum ApiKeys {
     BROKER_HEARTBEAT(ApiMessageType.BROKER_HEARTBEAT, true, RecordBatch.MAGIC_VALUE_V0, false),
     UNREGISTER_BROKER(ApiMessageType.UNREGISTER_BROKER, false, RecordBatch.MAGIC_VALUE_V0, true),
     FEDERATION_HEARTBEAT(ApiMessageType.FEDERATION_HEARTBEAT, true, RecordBatch.MAGIC_VALUE_V0, false),
-    FEDERATION_CLUSTER_STATE(ApiMessageType.FEDERATION_CLUSTER_STATE, true, RecordBatch.MAGIC_VALUE_V0, false);
+    FEDERATION_CLUSTER_STATE(ApiMessageType.FEDERATION_CLUSTER_STATE, true, RecordBatch.MAGIC_VALUE_V0, false),
+    FEDERATION_GROUP_OFFSET(ApiMessageType.FEDERATION_GROUP_OFFSET, true, RecordBatch.MAGIC_VALUE_V0, false);
 
     private static final Map<ApiMessageType.ListenerType, EnumSet<ApiKeys>> APIS_BY_LISTENER =
         new EnumMap<>(ApiMessageType.ListenerType.class);

@@ -16,10 +16,9 @@
  */
 package kafka.mm2
 
-import kafka.server.{KafkaConfig, ReplicaManager}
+import kafka.server.KafkaConfig
 import kafka.utils.Logging
 import org.apache.kafka.common.record.{MemoryRecords, MutableRecordBatch, Record}
-import org.apache.kafka.common.utils.Time
 import org.apache.kafka.connect.mirror.Heartbeat
 
 import scala.jdk.CollectionConverters.IterableHasAsScala
@@ -43,10 +42,6 @@ object HeartBeatManager extends Logging {
 
   var config: KafkaConfig = null
 
-  var replicaManager: ReplicaManager = null
-
-  var time: Time = null
-
   def getLocalHeartBeatTopicName: String = {
     localHeartBeatTopicName
   }
@@ -63,12 +58,8 @@ object HeartBeatManager extends Logging {
     remoteHeartBeatTopicName
   }
 
-  def initialize(configVar: KafkaConfig,
-                 replicaManagerVar: ReplicaManager,
-                 timeVar: Time): Unit = {
+  def initialize(configVar: KafkaConfig): Unit = {
     config = configVar
-    replicaManager = replicaManagerVar
-    time = timeVar
   }
 
 
@@ -79,9 +70,6 @@ object HeartBeatManager extends Logging {
     val timestamp = computeLastHeartBeatTime(memRecords)
     if (timestamp > 0) {
       localLastHeartBeatTime = timestamp
-      if (localLastHeartBeatTime > 0) {
-        println(s"for test ::: local Heartbeat is $timestamp")
-      }
     }
   }
 
@@ -89,9 +77,6 @@ object HeartBeatManager extends Logging {
     val timestamp = computeLastHeartBeatTime(memRecords)
     if (timestamp > 0) {
       remoteLastHeartBeatTime = timestamp
-      if (remoteLastHeartBeatTime > 0) {
-        println(s"for test ::: remote Heartbeat is $timestamp")
-      }
     }
   }
 
@@ -108,7 +93,7 @@ object HeartBeatManager extends Logging {
         lastRecord = record
       }
       val heartBeat = Heartbeat.deserializeRecord(lastRecord.key(), lastRecord.value())
-      heartBeat.timestamp()
+      return heartBeat.timestamp()
     }
 
     -1

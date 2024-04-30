@@ -75,8 +75,9 @@ public class ClusterStateManager {
         }
         Set<ClusterState> nextClusterStates = NEXT_STATE_MAP.get(currentClusterState);
         if (nextClusterStates.contains(targetClusterState)) {
+            ClusterState oldClusterState = currentClusterState;
             currentClusterState = targetClusterState;
-            System.out.println("ClusterState changed, from " + currentClusterState + ", to " + targetClusterState);
+            System.out.println("for test ::: ClusterState changed, from " + oldClusterState + ", to " + targetClusterState);
             return true;
         } else {
             return false;

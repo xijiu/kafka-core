@@ -29,7 +29,7 @@ import kafka.coordinator.group.GroupCoordinator
 import kafka.coordinator.transaction.{ProducerIdManager, TransactionCoordinator}
 import kafka.log.LogManager
 import kafka.metrics.{KafkaMetricsReporter, KafkaYammerMetrics}
-import kafka.mm2.MM2OffsetMappingManager
+import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager}
 import kafka.network.SocketServer
 import kafka.security.CredentialProvider
 import kafka.server.metadata.ZkConfigRepository
@@ -187,6 +187,7 @@ class KafkaServer(
       val canStartup = isStartingUp.compareAndSet(false, true)
       if (canStartup) {
         brokerState.set(BrokerState.STARTING)
+        HeartBeatManager.initialize(config)
         // 初始化集群状态
         ClusterStateManager.initClusterState(config.federationMode)
 
@@ -337,6 +338,7 @@ class KafkaServer(
 
         // MM2OffsetMappingManager是静态单例模式，因此只需要在刚开始的时候初始化一下即可
         MM2OffsetMappingManager.initialize(config, replicaManager, Time.SYSTEM)
+        MM2OffsetMappingManager.startup()
 
         /* start auto topic creation manager */
         this.autoTopicCreationManager = AutoTopicCreationManager(
