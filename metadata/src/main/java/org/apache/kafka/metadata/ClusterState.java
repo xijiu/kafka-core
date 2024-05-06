@@ -30,11 +30,17 @@ public enum ClusterState {
     /** 联邦初始化模式，存在周期比较短，这个时候的集群刚刚初始化，并没有与另外一个集群建联 */
     FEDERATION_INIT(2),
 
+    /** 联邦单机状态，当前集群感知不到对端集群的心跳，将以独立集群的模式运行 */
+    FEDERATION_ALONE(3),
+
+    /** 联邦建联状态，处于这个状态下，集群会将control消息返回给consumer，直至位移前进至目标位置 */
+    FEDERATION_CONNECTING(4),
+
     /** 联邦稳定状态，在双活的case中，大部分时间，两个集群应该都处于这个状态，这个时候MM2正常工作 */
-    FEDERATION_STABLE(3),
+    FEDERATION_STABLE(5),
 
     /** 联邦灾备状态，即某个集群发生了灾难，导致无法建联 */
-    FEDERATION_DISASTER(4);
+    FEDERATION_DISASTER(6);
 
 
     public final int value;

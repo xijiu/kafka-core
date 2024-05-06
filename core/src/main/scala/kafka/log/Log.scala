@@ -28,7 +28,7 @@ import java.util.concurrent.{ConcurrentNavigableMap, ConcurrentSkipListMap, Time
 import java.util.regex.Pattern
 import kafka.api.{ApiVersion, KAFKA_0_10_0_IV0}
 import kafka.common.{LogSegmentOffsetOverflowException, LongRef, OffsetsOutOfOrderException, UnexpectedAppendOffsetException}
-import kafka.coordinator.group.GroupMetadata
+import kafka.coordinator.group.{GroupMetadata, GroupMetadataManager}
 import kafka.log.AppendOrigin.RaftLeader
 import kafka.message.{BrokerCompressionCodec, CompressionCodec, NoCompressionCodec}
 import kafka.metrics.KafkaMetricsGroup
@@ -1341,6 +1341,10 @@ class Log(@volatile private var _dir: File,
               }
               if (topicPartition.topic().equals(HeartBeatManager.getRemoteHeartBeatTopicName)) {
                 HeartBeatManager.updateRemoteLastHeartBeatTime(validRecords)
+              }
+
+              if (topicPartition.topic().equals("mm2-offsets.kafka1.internal")) {
+                GroupMetadataManager.test(validRecords)
               }
 
               // Increment the log end offset. We do this immediately after the append because a
