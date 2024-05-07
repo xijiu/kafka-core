@@ -81,6 +81,7 @@ object Kafka2 extends Logging {
   }
 
   def main(args: Array[String]): Unit = {
+    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/logs/kafka2")
     val newArgs = Array("/Users/likangning/product/kafka-core/config/server2.properties")
     try {
       val serverProps = getPropsFromArgs(newArgs)

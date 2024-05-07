@@ -46,6 +46,11 @@ class FederationHeartbeatManager(config: KafkaConfig,
 
   private val federationTimeoutMs = 30 * 1000
 
+  @volatile
+  private var isMM2SyncOffsetOver = false
+
+  private var federationInitTimestamp: Long = -1L
+
   def initClusterStateOnControllerFailover(): Unit = {
     val currState = ClusterStateManager.currentState()
     if (currState == ClusterState.FEDERATION_INIT) {
@@ -65,47 +70,75 @@ class FederationHeartbeatManager(config: KafkaConfig,
       return
     }
 
+    // 尝试将connecting状态转换为stable
+    tryMakeConnectingToStable()
     // 收集两个集群的心跳数据
     collectHeartbeat(partitionLeadershipMap)
     // 修改集群状态
-    maybeChangeClusterState()
+    maybeModifyClusterStateWhenHeartbeatChanged()
+    // 将集群状态同步给全量broker
+    syncClusterStateToBrokers()
+  }
+
+  /**
+   * 尝试将connecting状态转换为stable状态
+   */
+  private def tryMakeConnectingToStable(): Unit = {
+    if (ClusterStateManager.currentState() != ClusterState.FEDERATION_CONNECTING) {
+      return
+    }
+    if (isMM2SyncOffsetOver) {
+      changeClusterState(ClusterState.FEDERATION_STABLE)
+    } else {
+      brokerRequestBatch.querySyncOffsetStateRequests(controllerContext.epoch, this)
+    }
+  }
+
+  def markMM2SyncOffsetOver(): Unit = {
+    isMM2SyncOffsetOver = true
   }
 
   /**
    * 可能会更新集群状态
    */
-  private def maybeChangeClusterState(): Unit = {
+  private def maybeModifyClusterStateWhenHeartbeatChanged(): Unit = {
     val currState = ClusterStateManager.currentState()
     val connected = isFederationConnected
+    if (currState == ClusterState.FEDERATION_INIT && federationInitTimestamp == -1L) {
+      federationInitTimestamp = System.currentTimeMillis()
+    }
 
     if (connected) {
       currState match {
-        case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_DISASTER =>
-          changeClusterState(ClusterState.FEDERATION_STABLE)
+        case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_ALONE | ClusterState.FEDERATION_DISASTER =>
+          changeClusterState(ClusterState.FEDERATION_CONNECTING)
         case _ =>
       }
     } else {
       currState match {
+        case ClusterState.FEDERATION_CONNECTING =>
+          changeClusterState(ClusterState.FEDERATION_ALONE)
         case ClusterState.FEDERATION_STABLE =>
           changeClusterState(ClusterState.FEDERATION_DISASTER)
+        case ClusterState.FEDERATION_INIT =>
+          if (System.currentTimeMillis() - federationInitTimestamp > 30 * 1000) {
+            changeClusterState(ClusterState.FEDERATION_ALONE)
+          }
         case _ =>
       }
     }
   }
 
   private def changeClusterState(targetClusterState: ClusterState): Unit = {
-    val result = ClusterStateManager.changeClusterState(targetClusterState, controllerContext.epoch,
+    ClusterStateManager.changeClusterState(targetClusterState, controllerContext.epoch,
       (oldState: ClusterState, newState: ClusterState) => {
         if (oldState != newState
-          && (newState == ClusterState.FEDERATION_DISASTER || newState == ClusterState.FEDERATION_STABLE)) {
+          && (newState == ClusterState.FEDERATION_DISASTER || oldState == ClusterState.FEDERATION_DISASTER)) {
           val configs: Properties = new Properties()
           configs.put(KafkaConfig.FederationClusterState, newState.value.toString)
           adminZkClient.changeBrokerConfig(Option.empty, configs)
         }
       })
-    if (result) {
-      syncClusterStateToBrokers()
-    }
   }
 
   private def syncClusterStateToBrokers(): Unit = {

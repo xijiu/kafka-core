@@ -243,6 +243,12 @@ public abstract class AbstractResponse implements AbstractRequestResponse {
                 return UnregisterBrokerResponse.parse(responseBuffer, version);
             case FEDERATION_HEARTBEAT:
                 return FederationHeartbeatResponse.parse(responseBuffer, version);
+            case FEDERATION_CLUSTER_STATE:
+                return FederationClusterStateResponse.parse(responseBuffer, version);
+            case FEDERATION_GROUP_OFFSET:
+                return FederationGroupOffsetResponse.parse(responseBuffer, version);
+            case FEDERATION_SYNC_OFFSET:
+                return FederationSyncOffsetResponse.parse(responseBuffer, version);
             default:
                 throw new AssertionError(String.format("ApiKey %s is not currently handled in `parseResponse`, the " +
                         "code should be updated to do so.", apiKey));

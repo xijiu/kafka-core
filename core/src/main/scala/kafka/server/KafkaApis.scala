@@ -59,6 +59,7 @@ import org.apache.kafka.common.message.OffsetForLeaderEpochResponseData.{EpochEn
 import org.apache.kafka.common.message._
 import org.apache.kafka.common.metrics.Metrics
 import org.apache.kafka.common.network.{ListenerName, Send}
+import org.apache.kafka.common.protocol.types.RawTaggedField
 import org.apache.kafka.common.protocol.{ApiKeys, Errors}
 import org.apache.kafka.common.record._
 import org.apache.kafka.common.replica.ClientMetadata
@@ -226,6 +227,7 @@ class KafkaApis(val requestChannel: RequestChannel,
         case ApiKeys.FEDERATION_HEARTBEAT => handleFederationHeartbeat(request)
         case ApiKeys.FEDERATION_CLUSTER_STATE => handleFederationClusterState(request)
         case ApiKeys.FEDERATION_GROUP_OFFSET => handleFederationGroupOffset(request)
+        case ApiKeys.FEDERATION_SYNC_OFFSET => handleFederationSyncOffset(request)
         case _ => throw new IllegalStateException(s"No handler for request api key ${request.header.apiKey}")
       }
     } catch {
@@ -240,6 +242,25 @@ class KafkaApis(val requestChannel: RequestChannel,
       if (request.apiLocalCompleteTimeNanos < 0)
         request.apiLocalCompleteTimeNanos = time.nanoseconds
     }
+  }
+
+  private def handleFederationSyncOffset(request: RequestChannel.Request): Unit = {
+//    val syncOffsetRequest = request.body[FederationSyncOffsetRequest]
+
+    var syncGroupResult: Int = 2
+    if (GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce) {
+      syncGroupResult = 1
+    }
+
+    println(s"for test ::: return to controller syncGroupResult $syncGroupResult")
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      val data = new FederationSyncOffsetResponseData()
+        .setErrorCode(Errors.NONE.code())
+        .setSyncOffsetResult(syncGroupResult)
+
+      new FederationSyncOffsetResponse(data, request.header.apiVersion)
+    })
   }
 
   private def handleFederationGroupOffset(request: RequestChannel.Request): Unit = {
@@ -508,6 +529,12 @@ class KafkaApis(val requestChannel: RequestChannel,
       }
       sendResponseCallback(errorMap.toMap)
     } else {
+      if (isMM2MarkerMsg(offsetCommitRequest)) {
+        // 尝试标记当前集群启动后，是否从MM2同步完整的group offset，至少一次
+        tryMarkMM2SyncGroupOffsetAtLeastOnce(offsetCommitRequest.data().unknownTaggedFields())
+        return
+      }
+
       val authorizedTopicRequestInfoBldr = immutable.Map.newBuilder[TopicPartition, OffsetCommitRequestData.OffsetCommitRequestPartition]
 
       val topics = offsetCommitRequest.data.topics.asScala
@@ -593,6 +620,33 @@ class KafkaApis(val requestChannel: RequestChannel,
           offsetCommitRequest.data.generationId,
           partitionData,
           sendResponseCallback)
+
+      }
+    }
+  }
+
+  private def isMM2MarkerMsg(offsetCommitRequest: OffsetCommitRequest): Boolean = {
+    val tagList = offsetCommitRequest.data().unknownTaggedFields()
+    if (tagList != null && tagList.size() > 0) {
+      println(s"for test ::: receive tagList is $tagList")
+      val tagEntry = tagList.get(0)
+      if (tagEntry.tag == 1) {
+        println("for test ::: receive tagEntry.tag == 1 msg")
+      }
+      return tagEntry.tag == 1
+    }
+
+    false
+  }
+
+  private def tryMarkMM2SyncGroupOffsetAtLeastOnce(rawTaggedList: util.List[RawTaggedField]): Unit = {
+    if (!GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce) {
+      if (rawTaggedList != null && rawTaggedList.size() > 0) {
+        val rawTagged = rawTaggedList.get(0)
+        if (rawTagged.tag() == 1) {
+          GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce = true
+          println("for test ::: tryMarkMM2SyncGroupOffsetAtLeastOnce mark true")
+        }
       }
     }
   }
@@ -1580,6 +1634,13 @@ class KafkaApis(val requestChannel: RequestChannel,
     } else if (!authHelper.authorize(request.context, READ, GROUP, joinGroupRequest.data.groupId)) {
       sendResponseCallback(JoinGroupResult(JoinGroupRequest.UNKNOWN_MEMBER_ID, Errors.GROUP_AUTHORIZATION_FAILED))
     } else {
+      // 处于初始化、正常建联状态的集群，是不接收新的consumer接入的。MM2除外
+      if (isRejectJoinGroupRequest(joinGroupRequest)) {
+        Thread.sleep(500)
+        sendResponseCallback(JoinGroupResult(JoinGroupRequest.UNKNOWN_MEMBER_ID, Errors.REBALANCE_IN_PROGRESS))
+        return
+      }
+
       val groupInstanceId = Option(joinGroupRequest.data.groupInstanceId)
 
       // Only return MEMBER_ID_REQUIRED error if joinGroupRequest version is >= 4
@@ -1603,6 +1664,27 @@ class KafkaApis(val requestChannel: RequestChannel,
         protocols,
         sendResponseCallback)
     }
+  }
+
+  private def isRejectJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
+    if (ClusterStateManager.currentState() == ClusterState.FEDERATION_INIT
+      || ClusterStateManager.currentState() == ClusterState.FEDERATION_CONNECTING) {
+      if (!isFromMM2(joinGroupRequest)) {
+        println("for test ::: RejectJoinGroupRequest")
+        return true
+      }
+    }
+    false
+  }
+
+  private def isFromMM2(joinGroupRequest: JoinGroupRequest): Boolean = {
+    val tagList = joinGroupRequest.data().unknownTaggedFields()
+    if (tagList != null && tagList.size() > 0) {
+      if (tagList.get(0).tag() == 1) {
+        return true
+      }
+    }
+    false
   }
 
   def handleSyncGroupRequest(request: RequestChannel.Request): Unit = {

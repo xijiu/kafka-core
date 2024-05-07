@@ -50,6 +50,7 @@ import org.apache.kafka.common.metrics.stats.Rate;
 import org.apache.kafka.common.metrics.stats.WindowedCount;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
 import org.apache.kafka.common.requests.FindCoordinatorRequest;
 import org.apache.kafka.common.requests.FindCoordinatorRequest.CoordinatorType;
 import org.apache.kafka.common.requests.FindCoordinatorResponse;
@@ -112,6 +113,8 @@ public abstract class AbstractCoordinator implements Closeable {
     public static final String HEARTBEAT_THREAD_PREFIX = "kafka-coordinator-heartbeat-thread";
     public static final int JOIN_GROUP_TIMEOUT_LAPSE = 5000;
 
+    private static volatile int JOIN_GROUP_TAG_THREAD_LOCAL = -1;
+
     protected enum MemberState {
         UNJOINED,             // the client is not part of a group
         PREPARING_REBALANCE,  // the client has sent the join group request, but have not received response
@@ -163,6 +166,10 @@ public abstract class AbstractCoordinator implements Closeable {
         this.time = time;
         this.heartbeat = new Heartbeat(rebalanceConfig, time);
         this.sensors = new GroupCoordinatorMetrics(metrics, metricGrpPrefix);
+    }
+
+    public static void setJoinGroupRawTag(int tag) {
+        JOIN_GROUP_TAG_THREAD_LOCAL = tag;
     }
 
     /**
@@ -538,16 +545,20 @@ public abstract class AbstractCoordinator implements Closeable {
 
         // send a join group request to the coordinator
         log.info("(Re-)joining group");
-        JoinGroupRequest.Builder requestBuilder = new JoinGroupRequest.Builder(
-                new JoinGroupRequestData()
-                        .setGroupId(rebalanceConfig.groupId)
-                        .setSessionTimeoutMs(this.rebalanceConfig.sessionTimeoutMs)
-                        .setMemberId(this.generation.memberId)
-                        .setGroupInstanceId(this.rebalanceConfig.groupInstanceId.orElse(null))
-                        .setProtocolType(protocolType())
-                        .setProtocols(metadata())
-                        .setRebalanceTimeoutMs(this.rebalanceConfig.rebalanceTimeoutMs)
-        );
+        JoinGroupRequestData joinGroupRequestData = new JoinGroupRequestData()
+                .setGroupId(rebalanceConfig.groupId)
+                .setSessionTimeoutMs(this.rebalanceConfig.sessionTimeoutMs)
+                .setMemberId(this.generation.memberId)
+                .setGroupInstanceId(this.rebalanceConfig.groupInstanceId.orElse(null))
+                .setProtocolType(protocolType())
+                .setProtocols(metadata())
+                .setRebalanceTimeoutMs(this.rebalanceConfig.rebalanceTimeoutMs);
+        // JOIN_GROUP进行额外字段的传递
+        if (JOIN_GROUP_TAG_THREAD_LOCAL >= 0) {
+            RawTaggedField rawTaggedField = new RawTaggedField(JOIN_GROUP_TAG_THREAD_LOCAL, new byte[0]);
+            joinGroupRequestData.unknownTaggedFields().add(rawTaggedField);
+        }
+        JoinGroupRequest.Builder requestBuilder = new JoinGroupRequest.Builder(joinGroupRequestData);
 
         log.debug("Sending JoinGroup ({}) to coordinator {}", requestBuilder, this.coordinator);
 

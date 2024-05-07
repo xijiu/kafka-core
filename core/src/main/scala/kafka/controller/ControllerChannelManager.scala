@@ -268,7 +268,8 @@ class RequestSendThread(val controllerId: Int,
         val api = requestHeader.apiKey
         if (api != ApiKeys.LEADER_AND_ISR && api != ApiKeys.STOP_REPLICA
           && api != ApiKeys.UPDATE_METADATA && api != ApiKeys.FEDERATION_HEARTBEAT
-          && api != ApiKeys.FEDERATION_CLUSTER_STATE && api != ApiKeys.FEDERATION_GROUP_OFFSET) {
+          && api != ApiKeys.FEDERATION_CLUSTER_STATE && api != ApiKeys.FEDERATION_GROUP_OFFSET
+          && api != ApiKeys.FEDERATION_SYNC_OFFSET) {
           throw new KafkaException(s"Unexpected apiKey received: $apiKey")
         }
 
@@ -668,6 +669,28 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
         val federationClusterStateResponse = r.asInstanceOf[FederationClusterStateResponse]
         val result = federationClusterStateResponse.data().result()
         println(s"federationClusterStateResponse broker is $brokerId, result is $result")
+      })
+    }
+  }
+
+  def querySyncOffsetStateRequests(controllerEpoch: Int, federationHeartbeatManager: FederationHeartbeatManager): Unit = {
+    val liveBrokerIds = controllerContext.liveBrokerIds
+    //    stateChangeLog.info(s"Sending cluster state request to brokers $liveBrokerIds ")
+
+    val updateMetadataRequestVersion: Short = 5
+
+    liveBrokerIds.foreach { brokerId =>
+      val brokerEpoch = controllerContext.liveBrokerIdAndEpochs(brokerId)
+      val syncOffsetBuilder = new FederationSyncOffsetRequest.Builder(updateMetadataRequestVersion,
+        controllerId, controllerEpoch, brokerEpoch)
+
+      sendRequest(brokerId, syncOffsetBuilder, (r: AbstractResponse) => {
+        val federationClusterStateResponse = r.asInstanceOf[FederationSyncOffsetResponse]
+        val syncOffsetResult = federationClusterStateResponse.data().syncOffsetResult()
+        if (syncOffsetResult == 1) {
+          federationHeartbeatManager.markMM2SyncOffsetOver()
+          println(s"federationHeartbeatManager markMM2SyncOffsetOver")
+        }
       })
     }
   }

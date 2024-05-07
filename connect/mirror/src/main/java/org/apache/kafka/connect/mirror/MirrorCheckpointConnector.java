@@ -143,6 +143,7 @@ public class MirrorCheckpointConnector extends SourceConnector {
     private void loadInitialConsumerGroups()
             throws InterruptedException, ExecutionException {
         knownConsumerGroups = findConsumerGroups();
+        System.out.println("for test ::: knownConsumerGroups is " + knownConsumerGroups);
     }
 
     List<String> findConsumerGroups()

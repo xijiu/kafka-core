@@ -24,6 +24,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import static org.apache.kafka.metadata.ClusterState.FEDERATION_ALONE;
+import static org.apache.kafka.metadata.ClusterState.FEDERATION_CONNECTING;
 import static org.apache.kafka.metadata.ClusterState.INIT;
 import static org.apache.kafka.metadata.ClusterState.STAND_ALONE;
 import static org.apache.kafka.metadata.ClusterState.FEDERATION_INIT;
@@ -37,13 +39,16 @@ public class ClusterStateManager {
     private static volatile ClusterState currentClusterState = INIT;
     private static final Map<ClusterState, Set<ClusterState>> NEXT_STATE_MAP = new HashMap<>();
     private static int controllerEpoch = -1;
+    private static volatile long lastStateChangeTime = System.currentTimeMillis();
 
     static {
         NEXT_STATE_MAP.put(INIT, toSet(STAND_ALONE, FEDERATION_INIT));
         NEXT_STATE_MAP.put(STAND_ALONE, toSet());
-        NEXT_STATE_MAP.put(FEDERATION_INIT, toSet(FEDERATION_STABLE, FEDERATION_DISASTER));
+        NEXT_STATE_MAP.put(FEDERATION_INIT, toSet(FEDERATION_CONNECTING, FEDERATION_ALONE, FEDERATION_DISASTER));
+        NEXT_STATE_MAP.put(FEDERATION_ALONE, toSet(FEDERATION_CONNECTING));
+        NEXT_STATE_MAP.put(FEDERATION_CONNECTING, toSet(FEDERATION_ALONE, FEDERATION_STABLE));
         NEXT_STATE_MAP.put(FEDERATION_STABLE, toSet(FEDERATION_DISASTER));
-        NEXT_STATE_MAP.put(FEDERATION_DISASTER, toSet(FEDERATION_STABLE));
+        NEXT_STATE_MAP.put(FEDERATION_DISASTER, toSet(FEDERATION_CONNECTING));
     }
 
     public static Set<ClusterState> toSet(ClusterState... arr) {
@@ -85,7 +90,10 @@ public class ClusterStateManager {
             if (changeListener != null) {
                 changeListener.onStateChange(oldClusterState, currentClusterState);
             }
-            System.out.println("for test ::: ClusterState changed, from " + oldClusterState + ", to " + targetClusterState);
+            long now = System.currentTimeMillis();
+            long cost = now - lastStateChangeTime;
+            lastStateChangeTime = now;
+            System.out.println("for test ::: ClusterState changed, from " + oldClusterState + ", to " + targetClusterState + ", original state lasted for " + (cost / 1000) + "s");
             return true;
         } else {
             return false;

@@ -1664,14 +1664,14 @@ class Log(@volatile private var _dir: File,
     -1L
   }
 
-  private def isSuitableClusterMode: Boolean = {
-    if (config.federationMode) {
-      val state = ClusterStateManager.currentState()
-      return state == ClusterState.FEDERATION_STABLE || state == ClusterState.FEDERATION_INIT
-    }
-
-    false
-  }
+//  private def isSuitableClusterMode: Boolean = {
+//    if (config.federationMode) {
+//      val state = ClusterStateManager.currentState()
+//      return state == ClusterState.FEDERATION_STABLE || state == ClusterState.FEDERATION_INIT
+//    }
+//
+//    false
+//  }
 
   def read(startOffset: Long,
            maxLength: Int,
@@ -1718,24 +1718,39 @@ class Log(@volatile private var _dir: File,
         case FetchTxnCommitted => fetchLastStableOffsetMetadata
       }
 
-      // 同时满足以下3个约束，将会考虑返回mark消息
-      // 1. 当前topic是远端topic
-      // 2. 当前高可用模式是联邦模式
-      // 3. 请求来自consumer端
-      if (isRemoteTopic && isSuitableClusterMode && isFromConsumer(isolation)) {
-        val limitOffset = queryLimitOffset(clientMetadata)
-        // 这种情况需要返回control消息
-        if (limitOffset >= 0) {
-          val segment = segmentEntry.getValue
-          return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
-        } else {
-          // limitOffset == -1，这种情况有2种case
-          // 1. remote cluster确实没有该group进行消费的记录，因此直接返回该group真实的数据即可
-          // 2. remote cluster可能有该group的消费记录，但是controller还没来得及同步，
-          //    这种case通常发生在broker刚刚启动的时候，持续的时间很短，需要返回empty
-          if (!MM2OffsetMappingManager.isControllerSyncGroupOffset()) {
+      // 对于本地consumer查询远端topic的数据，要分情况来处理
+      if (isRemoteTopic && isFromConsumer(isolation)) {
+        val currentState = ClusterStateManager.currentState()
+        currentState match {
+          case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_CONNECTING | ClusterState.FEDERATION_ALONE =>
             return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
-          }
+          case ClusterState.FEDERATION_DISASTER =>
+            // 灾难模式，这个时候，只有一个集群在工作，另外一个集群已经沦陷不可用
+            val limitOffset = queryLimitOffset(clientMetadata)
+            if (startOffset < limitOffset) {
+              // 这种情况是，local consumer还没有与remote的已经消费的位点对其，因此需要返回control消息，让其追赶
+              val segment = segmentEntry.getValue
+              return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
+            } else {
+              // 这种情况属于常规情况，正常返回远端数据即可
+            }
+          case ClusterState.FEDERATION_STABLE =>
+            val limitOffset = queryLimitOffset(clientMetadata)
+            // 这种情况需要返回control消息
+            if (limitOffset >= 0) {
+              val segment = segmentEntry.getValue
+              return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
+            } else {
+              // limitOffset == -1，这种情况有2种case
+              if (!MM2OffsetMappingManager.isControllerSyncGroupOffset()) {
+                // 1. remote cluster可能有该group的消费记录，但是controller还没来得及同步，
+                //    这种case通常发生在broker刚刚启动的时候，持续的时间很短，直接返回empty
+                return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
+              } else {
+                // 2. remote cluster确实没有该group进行消费的记录，因此直接返回该remote topic的真实数据即可，因此让其走后续的逻辑
+              }
+            }
+          case _ =>
         }
       }
 

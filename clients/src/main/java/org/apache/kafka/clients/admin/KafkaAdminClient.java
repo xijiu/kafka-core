@@ -156,6 +156,7 @@ import org.apache.kafka.common.metrics.Sensor;
 import org.apache.kafka.common.network.ChannelBuilder;
 import org.apache.kafka.common.network.Selector;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
 import org.apache.kafka.common.quota.ClientQuotaAlteration;
 import org.apache.kafka.common.quota.ClientQuotaEntity;
 import org.apache.kafka.common.quota.ClientQuotaFilter;
@@ -3901,6 +3902,14 @@ public class KafkaAdminClient extends AdminClient {
     public AlterConsumerGroupOffsetsResult alterConsumerGroupOffsets(String groupId,
                                                         Map<TopicPartition, OffsetAndMetadata> offsets,
                                                         AlterConsumerGroupOffsetsOptions options) {
+        return alterConsumerGroupOffsets(groupId, offsets, options, -1);
+    }
+
+    @Override
+    public AlterConsumerGroupOffsetsResult alterConsumerGroupOffsets(String groupId,
+                                                                     Map<TopicPartition, OffsetAndMetadata> offsets,
+                                                                     AlterConsumerGroupOffsetsOptions options,
+                                                                     int rawTagged) {
         final KafkaFutureImpl<Map<TopicPartition, Errors>> future = new KafkaFutureImpl<>();
 
         final long startFindCoordinatorMs = time.milliseconds();
@@ -3910,7 +3919,9 @@ public class KafkaAdminClient extends AdminClient {
                 new ConsumerGroupOperationContext<>(groupId, options, deadline, future);
 
         Call findCoordinatorCall = getFindCoordinatorCall(context,
-            () -> KafkaAdminClient.this.getAlterConsumerGroupOffsetsCall(context, offsets));
+                () -> rawTagged >= 0 ?
+                        KafkaAdminClient.this.getAlterConsumerGroupOffsetsCall(context, offsets, rawTagged) :
+                        KafkaAdminClient.this.getAlterConsumerGroupOffsetsCall(context, offsets));
         runnable.call(findCoordinatorCall, startFindCoordinatorMs);
 
         return new AlterConsumerGroupOffsetsResult(future);
@@ -3919,6 +3930,12 @@ public class KafkaAdminClient extends AdminClient {
     private Call getAlterConsumerGroupOffsetsCall(ConsumerGroupOperationContext<Map<TopicPartition, Errors>,
                                                   AlterConsumerGroupOffsetsOptions> context,
                                                   Map<TopicPartition, OffsetAndMetadata> offsets) {
+
+        return getAlterConsumerGroupOffsetsCall(context, offsets, -1);
+    }
+
+    private Call getAlterConsumerGroupOffsetsCall(ConsumerGroupOperationContext<Map<TopicPartition, Errors>, AlterConsumerGroupOffsetsOptions> context,
+                                                  Map<TopicPartition, OffsetAndMetadata> offsets, int rawTagged) {
 
         return new Call("commitOffsets", context.deadline(), new ConstantNodeIdProvider(context.node().get().id())) {
 
@@ -3949,8 +3966,15 @@ public class KafkaAdminClient extends AdminClient {
                     topics.add(topic);
                 }
                 OffsetCommitRequestData data = new OffsetCommitRequestData()
-                    .setGroupId(context.groupId())
-                    .setTopics(topics);
+                        .setGroupId(context.groupId())
+                        .setTopics(topics);
+                System.out.println("for test ::: before rawTaggedFields !!!");
+                if (rawTagged >= 0) {
+                    List<RawTaggedField> rawTaggedFields = data.unknownTaggedFields();
+                    RawTaggedField rawTaggedField = new RawTaggedField(rawTagged, new byte[0]);
+                    rawTaggedFields.add(rawTaggedField);
+                    System.out.println("for test ::: rawTaggedFields size is " + rawTaggedFields.size());
+                }
                 return new OffsetCommitRequest.Builder(data);
             }
 
@@ -3962,7 +3986,7 @@ public class KafkaAdminClient extends AdminClient {
                 // 1) If coordinator changed since we fetched it, retry
                 // 2) If there is a coordinator error, retry
                 if (ConsumerGroupOperationContext.hasCoordinatorMoved(errorCounts) ||
-                    ConsumerGroupOperationContext.shouldRefreshCoordinator(errorCounts)) {
+                        ConsumerGroupOperationContext.shouldRefreshCoordinator(errorCounts)) {
                     Call call = getAlterConsumerGroupOffsetsCall(context, offsets);
                     rescheduleFindCoordinatorTask(context, () -> call, this);
                     return;

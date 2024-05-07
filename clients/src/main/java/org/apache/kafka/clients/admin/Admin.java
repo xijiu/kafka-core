@@ -1169,6 +1169,10 @@ public interface Admin extends AutoCloseable {
         return alterConsumerGroupOffsets(groupId, offsets, new AlterConsumerGroupOffsetsOptions());
     }
 
+    default AlterConsumerGroupOffsetsResult alterConsumerGroupOffsets(String groupId, Map<TopicPartition, OffsetAndMetadata> offsets, int rawTagged) {
+        return alterConsumerGroupOffsets(groupId, offsets, new AlterConsumerGroupOffsetsOptions(), rawTagged);
+    }
+
     /**
      * <p>Alters offsets for the specified group. In order to succeed, the group must be empty.
      *
@@ -1180,6 +1184,8 @@ public interface Admin extends AutoCloseable {
      * @return The AlterOffsetsResult.
      */
     AlterConsumerGroupOffsetsResult alterConsumerGroupOffsets(String groupId, Map<TopicPartition, OffsetAndMetadata> offsets, AlterConsumerGroupOffsetsOptions options);
+
+    AlterConsumerGroupOffsetsResult alterConsumerGroupOffsets(String groupId, Map<TopicPartition, OffsetAndMetadata> offsets, AlterConsumerGroupOffsetsOptions options, int rawTagged);
 
     /**
      * <p>List offset for the specified partitions and OffsetSpec. This operation enables to find

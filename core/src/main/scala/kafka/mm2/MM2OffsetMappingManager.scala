@@ -249,9 +249,7 @@ object MM2OffsetMappingManager extends Logging {
             checkpoint.consumerGroupId(), _ => new ConcurrentHashMap[TopicPartition, Checkpoint])
 
           topicPartitionMap.put(checkpoint.topicPartition(), checkpoint)
-          println(s"for test ::: checkpoint content is $checkpoint")
         }
-        println("for test ::: addRecordsToCache end")
       }
     }
   }
