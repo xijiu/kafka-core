@@ -87,6 +87,7 @@ class FederationGroupOffsetManager(config: KafkaConfig,
       groupOffsetRequest
     }).collect(Collectors.toList())
 
+    println(s"for test ::: notify all brokers group offset are $groupOffsetRequests")
     FederationGroupOffsetManager.groupOffsetList = groupOffsetRequests
     brokerRequestBatch.syncGroupOffsetsToAllBrokers(controllerContext.epoch)
   }

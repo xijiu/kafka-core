@@ -48,6 +48,7 @@ import org.apache.kafka.connect.storage.OffsetStorageWriter;
 import org.apache.kafka.connect.storage.StatusBackingStore;
 import org.apache.kafka.connect.util.ConnectUtils;
 import org.apache.kafka.connect.util.ConnectorTaskId;
+import org.apache.kafka.connect.util.RetryUtil;
 import org.apache.kafka.connect.util.TopicAdmin;
 import org.apache.kafka.connect.util.TopicCreation;
 import org.apache.kafka.connect.util.TopicCreationGroup;
@@ -237,6 +238,7 @@ class WorkerSourceTask extends WorkerTask {
         try {
             log.info("{} Executing source task", this);
             while (!isStopping()) {
+//                System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 1 " + task.getClass().getName());
                 if (shouldPause()) {
                     onPause();
                     if (awaitUnpause()) {
@@ -244,26 +246,36 @@ class WorkerSourceTask extends WorkerTask {
                     }
                     continue;
                 }
+//                System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 2 " + task.getClass().getName());
 
                 maybeThrowProducerSendException();
+
+//                System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 3 " + task.getClass().getName());
 
                 if (toSend == null) {
                     log.trace("{} Nothing to send to Kafka. Polling source for additional records", this);
                     long start = time.milliseconds();
+//                    System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 4 " + task.getClass().getName());
                     toSend = poll();
+//                    System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 5 " + task.getClass().getName());
                     if (toSend != null) {
                         recordPollReturned(toSend.size(), time.milliseconds() - start);
                     }
+//                    System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 6 " + task.getClass().getName());
                 }
                 if (toSend == null)
                     continue;
                 log.trace("{} About to send {} records to Kafka", this, toSend.size());
+//                System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 7 " + task.getClass().getName());
                 if (!sendRecords())
                     stopRequestedLatch.await(SEND_FAILED_BACKOFF_MS, TimeUnit.MILLISECONDS);
+//                System.out.println(RetryUtil.now() + ", for test ::: WorkerSourceTask 8 " + task.getClass().getName());
             }
         } catch (InterruptedException e) {
+            System.out.println("for test ::: send record failed, send record failed 4");
             // Ignore and allow to exit.
         } finally {
+            System.out.println("for test ::: send record failed, send record failed 5");
             // It should still be safe to commit offsets since any exception would have
             // simply resulted in not getting more records but all the existing records should be ok to flush
             // and commit offsets. Worst case, task.flush() will also throw an exception causing the offset commit
@@ -371,9 +383,6 @@ class WorkerSourceTask extends WorkerTask {
                 maybeCreateTopic(record.topic());
                 final String topic = producerRecord.topic();
 
-//                Thread thread = Thread.currentThread();
-//                System.out.println("producer.send " + " ::: " + topic + " ::: " + thread.getId() + " ::: " + thread.getName() + " ::: " + String.valueOf((byte[])preTransformRecord.value()));
-//                System.out.println("producer.send ::: " + producerRecord.value().length);
                 producer.send(
                     producerRecord,
                     (recordMetadata, e) -> {
@@ -396,6 +405,7 @@ class WorkerSourceTask extends WorkerTask {
                     });
                 lastSendFailed = false;
             } catch (RetriableException | org.apache.kafka.common.errors.RetriableException e) {
+                System.out.println("for test ::: send record failed, send record failed 1");
                 log.warn("{} Failed to send record to topic '{}' and partition '{}'. Backing off before retrying: ",
                         this, producerRecord.topic(), producerRecord.partition(), e);
                 toSend = toSend.subList(processed, toSend.size());
@@ -403,11 +413,13 @@ class WorkerSourceTask extends WorkerTask {
                 counter.retryRemaining();
                 return false;
             } catch (ConnectException e) {
+                System.out.println("for test ::: send record failed, send record failed 2");
                 log.warn("{} Failed to send record to topic '{}' and partition '{}' due to an unrecoverable exception: ",
                         this, producerRecord.topic(), producerRecord.partition(), e);
                 log.warn("{} Failed to send {} with unrecoverable exception: ", this, producerRecord, e);
                 throw e;
             } catch (KafkaException e) {
+                System.out.println("for test ::: send record failed, send record failed 3");
                 throw new ConnectException("Unrecoverable exception trying to send", e);
             }
             processed++;

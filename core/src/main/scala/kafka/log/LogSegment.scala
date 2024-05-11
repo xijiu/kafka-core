@@ -338,7 +338,7 @@ class LogSegment private[log] (val log: FileRecords,
     def dynamicComputeReturnMsgNumber(): Int = {
       var msgNum: Int = 0
       var currSize = 61
-      for (_ <- startOffset to limitOffset) {
+      for (_ <- startOffset until limitOffset) {
         currSize = currSize + 15
         if (maxSize >= currSize) {
           msgNum += 1

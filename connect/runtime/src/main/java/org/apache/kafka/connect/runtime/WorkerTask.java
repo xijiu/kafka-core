@@ -187,9 +187,11 @@ abstract class WorkerTask implements Runnable {
             statusListener.onStartup(id);
             execute();
         } catch (Throwable t) {
+            System.out.println("for test ::: send record failed, send record failed 6");
             log.error("{} Task threw an uncaught and unrecoverable exception. Task is being killed and will not recover until manually restarted", this, t);
             throw t;
         } finally {
+            System.out.println("for test ::: send record failed, send record failed 7");
             doClose();
         }
     }
@@ -237,11 +239,13 @@ abstract class WorkerTask implements Runnable {
                 doRun();
                 onShutdown();
             } catch (Throwable t) {
+                System.out.println("for test ::: send record failed, send record failed 8");
                 onFailure(t);
 
                 if (t instanceof Error)
                     throw (Error) t;
             } finally {
+                System.out.println("for test ::: send record failed, send record failed 9");
                 Thread.currentThread().setName(savedName);
                 Plugins.compareAndSwapLoaders(savedLoader);
                 shutdownLatch.countDown();

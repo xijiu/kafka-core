@@ -24,7 +24,9 @@ import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.connect.util.TopicAdmin;
 
+import java.text.SimpleDateFormat;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.Map;
 import java.util.List;
 import java.util.HashMap;
@@ -112,5 +114,11 @@ final class MirrorUtils {
 
     static void createSinglePartitionCompactedTopic(String topicName, short replicationFactor, Map<String, Object> adminProps) {
         createCompactedTopic(topicName, (short) 1, replicationFactor, adminProps);
+    }
+
+
+    private static final SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    public static String now() {
+        return sdf.format(new Date(System.currentTimeMillis()));
     }
 }

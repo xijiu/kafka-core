@@ -26,7 +26,6 @@ import kafka.server.KafkaConfig
 import kafka.utils._
 import kafka.utils.Implicits._
 import org.apache.kafka.clients._
-import org.apache.kafka.common.message.FederationGroupOffsetResponseData
 import org.apache.kafka.common.message.LeaderAndIsrRequestData.LeaderAndIsrPartitionState
 import org.apache.kafka.common.message.StopReplicaRequestData.{StopReplicaPartitionState, StopReplicaTopicState}
 import org.apache.kafka.common.metrics.Metrics
@@ -707,8 +706,8 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     val liveBrokerIds = controllerContext.liveBrokerIds
     liveBrokerIds.foreach { brokerId =>
       sendRequest(brokerId, groupOffsetRequestBuilder, (r: AbstractResponse) => {
-        val federationGroupOffsetResponseData = r.asInstanceOf[FederationGroupOffsetResponseData]
-        println(s"federationClusterStateResponse broker is $brokerId, errorCode is ${federationGroupOffsetResponseData.errorCode()}")
+        val federationGroupOffsetResponse = r.asInstanceOf[FederationGroupOffsetResponse]
+        println(s"federationClusterStateResponse broker is $brokerId, errorCode is ${federationGroupOffsetResponse.data.errorCode()}")
       })
     }
   }

@@ -30,7 +30,7 @@ public class FederationClusterStateRequest extends AbstractControlRequest {
         private final int clusterState;
 
         public Builder(short version, int controllerId, int controllerEpoch, long brokerEpoch, int clusterState) {
-            super(ApiKeys.FEDERATION_HEARTBEAT, version, controllerId, controllerEpoch, brokerEpoch);
+            super(ApiKeys.FEDERATION_CLUSTER_STATE, version, controllerId, controllerEpoch, brokerEpoch);
             this.clusterState = clusterState;
         }
 

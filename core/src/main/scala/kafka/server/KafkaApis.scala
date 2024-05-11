@@ -75,6 +75,7 @@ import org.apache.kafka.common.security.token.delegation.{DelegationToken, Token
 import org.apache.kafka.common.utils.{ProducerIdAndEpoch, Time}
 import org.apache.kafka.common.{Node, TopicPartition, Uuid}
 import org.apache.kafka.controller.ClusterStateManager
+import org.apache.kafka.controller.ClusterStateManager.ClusterStateChangeListener
 import org.apache.kafka.metadata.ClusterState
 import org.apache.kafka.server.authorizer._
 
@@ -248,7 +249,7 @@ class KafkaApis(val requestChannel: RequestChannel,
 //    val syncOffsetRequest = request.body[FederationSyncOffsetRequest]
 
     var syncGroupResult: Int = 2
-    if (GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce) {
+    if (GroupMetadataManager.MM2SyncGroupOffset) {
       syncGroupResult = 1
     }
 
@@ -302,7 +303,16 @@ class KafkaApis(val requestChannel: RequestChannel,
     val federationClusterStateRequest = request.body[FederationClusterStateRequest]
 
     val clusterState = ClusterState.fromValue(federationClusterStateRequest.clusterState())
-    ClusterStateManager.changeClusterState(clusterState, federationClusterStateRequest.controllerEpoch())
+    ClusterStateManager.changeClusterState(clusterState, federationClusterStateRequest.controllerEpoch(),
+      new ClusterStateChangeListener {
+        override def beforeStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
+          // 如果集群状态由其他状态变更为了CONNECTING，那么需要同步修改
+          if (newState == ClusterState.FEDERATION_CONNECTING) {
+            GroupMetadataManager.MM2SyncGroupOffset = false
+          }
+        }
+        override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {}
+    })
 
 
     requestHelper.sendResponseMaybeThrottle(request, _ => {
@@ -532,8 +542,13 @@ class KafkaApis(val requestChannel: RequestChannel,
       if (isMM2MarkerMsg(offsetCommitRequest)) {
         // 尝试标记当前集群启动后，是否从MM2同步完整的group offset，至少一次
         tryMarkMM2SyncGroupOffsetAtLeastOnce(offsetCommitRequest.data().unknownTaggedFields())
+        sendResponseCallback(Map.empty)
         return
       }
+//      if (isOffsetExceed(offsetCommitRequest)) {
+//        sendResponseCallback(Map.empty)
+//        return
+//      }
 
       val authorizedTopicRequestInfoBldr = immutable.Map.newBuilder[TopicPartition, OffsetCommitRequestData.OffsetCommitRequestPartition]
 
@@ -640,11 +655,11 @@ class KafkaApis(val requestChannel: RequestChannel,
   }
 
   private def tryMarkMM2SyncGroupOffsetAtLeastOnce(rawTaggedList: util.List[RawTaggedField]): Unit = {
-    if (!GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce) {
+    if (!GroupMetadataManager.MM2SyncGroupOffset) {
       if (rawTaggedList != null && rawTaggedList.size() > 0) {
         val rawTagged = rawTaggedList.get(0)
         if (rawTagged.tag() == 1) {
-          GroupMetadataManager.MM2SyncGroupOffsetAtLeastOnce = true
+          GroupMetadataManager.MM2SyncGroupOffset = true
           println("for test ::: tryMarkMM2SyncGroupOffsetAtLeastOnce mark true")
         }
       }
@@ -1667,8 +1682,10 @@ class KafkaApis(val requestChannel: RequestChannel,
   }
 
   private def isRejectJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
-    if (ClusterStateManager.currentState() == ClusterState.FEDERATION_INIT
-      || ClusterStateManager.currentState() == ClusterState.FEDERATION_CONNECTING) {
+    val currState = ClusterStateManager.currentState()
+    if (currState == ClusterState.FEDERATION_INIT
+      || currState == ClusterState.FEDERATION_CONNECTING
+      || currState == ClusterState.FEDERATION_ALONE) {
       if (!isFromMM2(joinGroupRequest)) {
         println("for test ::: RejectJoinGroupRequest")
         return true

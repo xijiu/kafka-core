@@ -3968,12 +3968,10 @@ public class KafkaAdminClient extends AdminClient {
                 OffsetCommitRequestData data = new OffsetCommitRequestData()
                         .setGroupId(context.groupId())
                         .setTopics(topics);
-                System.out.println("for test ::: before rawTaggedFields !!!");
                 if (rawTagged >= 0) {
                     List<RawTaggedField> rawTaggedFields = data.unknownTaggedFields();
                     RawTaggedField rawTaggedField = new RawTaggedField(rawTagged, new byte[0]);
                     rawTaggedFields.add(rawTaggedField);
-                    System.out.println("for test ::: rawTaggedFields size is " + rawTaggedFields.size());
                 }
                 return new OffsetCommitRequest.Builder(data);
             }

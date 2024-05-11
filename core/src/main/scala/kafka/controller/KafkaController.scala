@@ -303,7 +303,7 @@ class KafkaController(val config: KafkaConfig,
         fun = () => federationGroupOffsetManager.collectAndMarkClusterState(
           controllerContext.partitionsLeadershipInfo),
         period = 10,
-        unit = TimeUnit.MINUTES)
+        unit = TimeUnit.SECONDS)
     }
   }
 

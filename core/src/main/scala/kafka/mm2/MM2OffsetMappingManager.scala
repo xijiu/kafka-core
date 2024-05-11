@@ -249,6 +249,9 @@ object MM2OffsetMappingManager extends Logging {
             checkpoint.consumerGroupId(), _ => new ConcurrentHashMap[TopicPartition, Checkpoint])
 
           topicPartitionMap.put(checkpoint.topicPartition(), checkpoint)
+          if (checkpoint.topicPartition().topic().contains("topic13")) {
+            println(s"${System.currentTimeMillis()} for test ::: new checkpoint content $checkpoint")
+          }
         }
       }
     }

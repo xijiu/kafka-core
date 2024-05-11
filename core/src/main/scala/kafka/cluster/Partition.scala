@@ -1137,7 +1137,7 @@ class Partition(val topicPartition: TopicPartition,
       }
     }
 
-    val fetchedData = localLog.read(fetchOffset, maxBytes, fetchIsolation, minOneMessage)
+    val fetchedData = localLog.read(fetchOffset, maxBytes, fetchIsolation, minOneMessage, clientMetadata)
     LogReadInfo(
       fetchedData = fetchedData,
       divergingEpoch = None,

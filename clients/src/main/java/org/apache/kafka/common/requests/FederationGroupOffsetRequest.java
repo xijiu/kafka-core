@@ -39,7 +39,7 @@ public class FederationGroupOffsetRequest extends AbstractControlRequest {
 
         public Builder(short version, int controllerId, int controllerEpoch, long brokerEpoch, int requestType,
                        List<FederationGroupOffsetRequestData.GroupOffsetRequest> groupOffsets) {
-            super(ApiKeys.FEDERATION_HEARTBEAT, version, controllerId, controllerEpoch, brokerEpoch);
+            super(ApiKeys.FEDERATION_GROUP_OFFSET, version, controllerId, controllerEpoch, brokerEpoch);
             this.requestType = requestType;
             if (groupOffsets == null) {
                 groupOffsets = new ArrayList<>();
@@ -62,7 +62,7 @@ public class FederationGroupOffsetRequest extends AbstractControlRequest {
         @Override
         public String toString() {
             StringBuilder bld = new StringBuilder();
-            bld.append("(type=LeaderAndIsRequest")
+            bld.append("(type=FederationGroupOffsetRequest")
                 .append(", controllerId=").append(controllerId)
                 .append(", controllerEpoch=").append(controllerEpoch)
                 .append(", brokerEpoch=").append(brokerEpoch)

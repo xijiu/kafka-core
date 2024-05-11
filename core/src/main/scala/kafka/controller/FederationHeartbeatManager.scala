@@ -176,10 +176,10 @@ class FederationHeartbeatManager(config: KafkaConfig,
       controllerChannelManager.sendRequest(brokerId, leaderAndIsrRequestBuilder, (r: AbstractResponse) => {
         val federationHeartbeatResponse = r.asInstanceOf[FederationHeartbeatResponse]
         val lastTimestamp = federationHeartbeatResponse.data().heartbeatTimestampMs()
-        println(s"for test ::: local lastHeartbeatTime is $localLastHeartbeatTime")
         if (lastTimestamp > 0) {
           localLastHeartbeatTime = lastTimestamp
         }
+        println(s"for test ::: local lastHeartbeatTime is $localLastHeartbeatTime, currState ${ClusterStateManager.currentState()}")
       })
     }
 
@@ -189,10 +189,10 @@ class FederationHeartbeatManager(config: KafkaConfig,
       controllerChannelManager.sendRequest(brokerId, leaderAndIsrRequestBuilder, (r: AbstractResponse) => {
         val federationHeartbeatResponse = r.asInstanceOf[FederationHeartbeatResponse]
         val lastTimestamp = federationHeartbeatResponse.data().heartbeatTimestampMs()
-        println(s"for test ::: remote remoteHeartbeatTime is $remoteLastHeartbeatTime")
         if (lastTimestamp > 0) {
           remoteLastHeartbeatTime = lastTimestamp
         }
+        println(s"for test ::: remote remoteHeartbeatTime is $remoteLastHeartbeatTime")
       })
     }
   }

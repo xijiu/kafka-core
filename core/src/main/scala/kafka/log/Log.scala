@@ -1655,9 +1655,16 @@ class Log(@volatile private var _dir: File,
    */
   private def queryLimitOffset(clientMetadata: Option[ClientMetadata]): Long = {
     val clientMeta = clientMetadata.orNull
+//    println(s"for test ::: clientMeta $clientMeta")
     if (clientMeta != null) {
       val groupId = GroupMetadata.queryGroupIdByClientId(clientMeta.clientId())
+//      if (config.federationLocalClusterName.equals("kafka2") && topicPartition.topic().contains("topic13")) {
+//        println(s"for test ::: queryLimitOffset, groupId $groupId, clientMeta.clientId() ${clientMeta.clientId()}")
+//      }
       val downstreamOffset = MM2OffsetMappingManager.queryLocalCommitOffset(groupId, topicPartition)
+      if (config.federationLocalClusterName.equals("kafka2") && topicPartition.topic().contains("topic13")) {
+        println(s"for test ::: queryLimitOffset, downstreamOffset $downstreamOffset")
+      }
       return downstreamOffset
     }
 
@@ -1719,6 +1726,9 @@ class Log(@volatile private var _dir: File,
       }
 
       // 对于本地consumer查询远端topic的数据，要分情况来处理
+      if (config.federationLocalClusterName.equals("kafka2") && topicPartition.topic().contains("topic13")) {
+        println(s"for test ::: isRemoteTopic $isRemoteTopic, isFromConsumer(isolation) ${isFromConsumer(isolation)}, currentState ${ClusterStateManager.currentState()}, startOffset $startOffset")
+      }
       if (isRemoteTopic && isFromConsumer(isolation)) {
         val currentState = ClusterStateManager.currentState()
         currentState match {
@@ -1727,7 +1737,7 @@ class Log(@volatile private var _dir: File,
           case ClusterState.FEDERATION_DISASTER =>
             // 灾难模式，这个时候，只有一个集群在工作，另外一个集群已经沦陷不可用
             val limitOffset = queryLimitOffset(clientMetadata)
-            if (startOffset < limitOffset) {
+            if (startOffset < limitOffset - 1) {
               // 这种情况是，local consumer还没有与remote的已经消费的位点对其，因此需要返回control消息，让其追赶
               val segment = segmentEntry.getValue
               return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)

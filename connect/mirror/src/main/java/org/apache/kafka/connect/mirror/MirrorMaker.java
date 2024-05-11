@@ -229,6 +229,8 @@ public class MirrorMaker {
     private void addHerder(SourceAndTarget sourceAndTarget) {
         log.info("creating herder for " + sourceAndTarget.toString());
         Map<String, String> workerProps = config.workerConfig(sourceAndTarget);
+        workerProps.put("metadata.max.age.ms", "10000");
+        workerProps.put("scheduled.rebalance.max.delay.ms", "10000");
         String advertisedUrl = advertisedBaseUrl + "/" + sourceAndTarget.source();
         String workerId = sourceAndTarget.toString();
         Plugins plugins = new Plugins(workerProps);
@@ -254,6 +256,8 @@ public class MirrorMaker {
         // Pass the shared admin to the distributed herder as an additional AutoCloseable object that should be closed when the
         // herder is stopped. MirrorMaker has multiple herders, and having the herder own the close responsibility is much easier than
         // tracking the various shared admin objects in this class.
+        System.out.println("for test :::, distributedConfig.originals() is : " + distributedConfig.originals());
+        System.out.println("for test :::, distributedConfig.values() is : " + distributedConfig.values());
         Herder herder = new DistributedHerder(distributedConfig, time, worker,
                 kafkaClusterId, statusBackingStore, configBackingStore,
                 advertisedUrl, CLIENT_CONFIG_OVERRIDE_POLICY, sharedAdmin);

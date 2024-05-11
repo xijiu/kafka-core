@@ -76,6 +76,7 @@ public class MirrorHeartbeatTask extends SourceTask {
             Schema.BYTES_SCHEMA, heartbeat.recordKey(),
             Schema.BYTES_SCHEMA, heartbeat.recordValue(),
             timestamp);
+        System.out.printf(MirrorUtils.now() + ", for test ::: generic heartbeats, from %s to %s%n", sourceClusterAlias, targetClusterAlias);
         return Collections.singletonList(record);
     }
 

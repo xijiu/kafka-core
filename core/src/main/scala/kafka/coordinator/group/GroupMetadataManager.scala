@@ -1035,7 +1035,7 @@ object GroupMetadataManager {
   val LoadTimeSensor: String = "GroupPartitionLoadTime"
   // 用来标记当前集群启动后，是否从MM2同步完整的group offset，至少一次
   @volatile
-  var MM2SyncGroupOffsetAtLeastOnce: Boolean = false
+  var MM2SyncGroupOffset: Boolean = false
 
   /**
    * Generates the key for offset commit message for given (group, topic, partition)

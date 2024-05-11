@@ -86,9 +86,12 @@ public class ClusterStateManager {
         Set<ClusterState> nextClusterStates = NEXT_STATE_MAP.get(currentClusterState);
         if (nextClusterStates.contains(targetClusterState)) {
             ClusterState oldClusterState = currentClusterState;
+            if (changeListener != null) {
+                changeListener.beforeStateChange(oldClusterState, currentClusterState);
+            }
             currentClusterState = targetClusterState;
             if (changeListener != null) {
-                changeListener.onStateChange(oldClusterState, currentClusterState);
+                changeListener.afterStateChange(oldClusterState, currentClusterState);
             }
             long now = System.currentTimeMillis();
             long cost = now - lastStateChangeTime;
@@ -105,7 +108,8 @@ public class ClusterStateManager {
     }
 
     public interface ClusterStateChangeListener {
-        void onStateChange(ClusterState oldState, ClusterState newState);
+        default void beforeStateChange(ClusterState oldState, ClusterState newState) {}
+        void afterStateChange(ClusterState oldState, ClusterState newState);
     }
 
 }
