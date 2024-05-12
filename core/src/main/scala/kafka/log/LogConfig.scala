@@ -116,9 +116,9 @@ case class LogConfig(props: java.util.Map[_, _], overriddenConfigs: Set[String] 
   val LeaderReplicationThrottledReplicas = getList(LogConfig.LeaderReplicationThrottledReplicasProp)
   val FollowerReplicationThrottledReplicas = getList(LogConfig.FollowerReplicationThrottledReplicasProp)
   val messageDownConversionEnable = getBoolean(LogConfig.MessageDownConversionEnableProp)
-  val federationMode = getBoolean(KafkaConfig.FederationModeProp)
-  val federationLocalClusterName = getString(KafkaConfig.FederationLocalClusterNameProp)
-  val federationRemoteClusterName = getString(KafkaConfig.FederationRemoteClusterNameProp)
+//  val federationMode = getBoolean(KafkaConfig.FederationModeProp)
+//  val federationLocalClusterName = getString(KafkaConfig.FederationLocalClusterNameProp)
+//  val federationRemoteClusterName = getString(KafkaConfig.FederationRemoteClusterNameProp)
 
   def randomSegmentJitter: Long =
     if (segmentJitterMs == 0) 0 else Utils.abs(scala.util.Random.nextInt()) % math.min(segmentJitterMs, segmentMs)

@@ -567,7 +567,8 @@ public class Worker {
                 throw new ConnectException("Task already exists in this worker: " + id);
 
             executor.submit(workerTask);
-            System.out.println("for test ::: submit submit submit new task");
+            log.info("worker submit new task, workerTask is {}, task class {}",
+                    workerTask, workerTask.getClass().getName());
             if (workerTask instanceof WorkerSourceTask) {
                 sourceTaskOffsetCommitter.schedule(id, (WorkerSourceTask) workerTask);
             }

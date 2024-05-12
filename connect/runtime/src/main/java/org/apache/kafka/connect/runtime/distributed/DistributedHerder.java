@@ -59,6 +59,7 @@ import org.apache.kafka.connect.storage.ConfigBackingStore;
 import org.apache.kafka.connect.storage.StatusBackingStore;
 import org.apache.kafka.connect.util.Callback;
 import org.apache.kafka.connect.util.ConnectorTaskId;
+import org.apache.kafka.connect.util.RetryUtil;
 import org.apache.kafka.connect.util.SinkUtils;
 import org.slf4j.Logger;
 
@@ -313,13 +314,16 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
             running = true;
 
             while (!stopping.get()) {
+                log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 0");
                 tick();
+                log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 3");
             }
 
             halt();
 
             log.info("Herder stopped");
             herderMetrics.close();
+            log.info("find tick failed reason ::: startAndStop startAndStop final");
         } catch (Throwable t) {
             log.error("Uncaught exception in herder work thread, exiting: ", t);
             Exit.exit(1);
@@ -338,6 +342,7 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
         try {
             // if we failed to read to end of log before, we need to make sure the issue was resolved before joining group
             // Joining and immediately leaving for failure to read configs is exceedingly impolite
+            log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 11");
             if (!canReadConfigs) {
                 if (readConfigToEnd(workerSyncTimeoutMs)) {
                     canReadConfigs = true;
@@ -345,11 +350,16 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
                     return; // Safe to return and tick immediately because readConfigToEnd will do the backoff for us
                 }
             }
-
+            log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 12");
             log.debug("Ensuring group membership is still active");
             member.ensureActive();
+            log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 13");
             // Ensure we're in a good state in our group. If not restart and everything should be setup to rejoin
-            if (!handleRebalanceCompleted()) return;
+            if (!handleRebalanceCompleted()) {
+                log.info("find tick failed reason ::: startAndStop startAndStop 1");
+                return;
+            }
+            log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 14");
         } catch (WakeupException e) {
             // May be due to a request from another thread, or might be stopping. If the latter, we need to check the
             // flag immediately. If the former, we need to re-run the ensureActive call since we can't handle requests
@@ -357,6 +367,8 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
             log.trace("Woken up while ensure group membership is still active");
             return;
         }
+
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 15");
 
         long now = time.milliseconds();
 
@@ -368,6 +380,7 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
                     keyGenerator.generateKey(),
                     now
                 ));
+                log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 16");
             } catch (Exception e) {
                 log.info("Failed to write new session key to config topic; forcing a read to the end of the config topic before possibly retrying");
                 canReadConfigs = false;
@@ -382,6 +395,7 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
         //       Another example: if multiple configurations are submitted for the same connector,
         //       the only one that actually has to be written to the config topic is the
         //       most-recently one.
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 17");
         long nextRequestTimeoutMs = Long.MAX_VALUE;
         while (true) {
             final DistributedHerderRequest next = peekWithoutException();
@@ -394,6 +408,7 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
                 break;
             }
 
+            log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 18");
             try {
                 next.action().call();
                 next.callback().onCompletion(null, null);
@@ -402,17 +417,22 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
             }
         }
 
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 19");
         if (scheduledRebalance < Long.MAX_VALUE) {
             nextRequestTimeoutMs = Math.min(nextRequestTimeoutMs, Math.max(scheduledRebalance - now, 0));
             rebalanceResolved = false;
             log.debug("Scheduled rebalance at: {} (now: {} nextRequestTimeoutMs: {}) ",
                     scheduledRebalance, now, nextRequestTimeoutMs);
         }
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 20");
         if (isLeader() && internalRequestValidationEnabled() && keyExpiration < Long.MAX_VALUE) {
             nextRequestTimeoutMs = Math.min(nextRequestTimeoutMs, Math.max(keyExpiration - now, 0));
             log.debug("Scheduled next key rotation at: {} (now: {} nextRequestTimeoutMs: {}) ",
                     keyExpiration, now, nextRequestTimeoutMs);
         }
+
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 21");
+
 
         // Process any configuration updates
         AtomicReference<Set<String>> connectorConfigUpdatesCopy = new AtomicReference<>();
@@ -456,6 +476,8 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
                 return;
             }
         }
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 22");
+
 
         // Let the group take any actions it needs to
         try {
@@ -465,10 +487,13 @@ public class DistributedHerder extends AbstractHerder implements Runnable {
             member.poll(nextRequestTimeoutMs);
             // Ensure we're in a good state in our group. If not restart and everything should be setup to rejoin
             handleRebalanceCompleted();
+            log.info("find tick failed reason ::: startAndStop startAndStop 2");
         } catch (WakeupException e) { // FIXME should not be WakeupException
             log.trace("Woken up while polling for group activity");
             // Ignore. Just indicates we need to check the exit flag, for requested actions, etc.
         }
+        log.info(RetryUtil.now() + " find tick failed reason ::: startAndStop startAndStop 23");
+
     }
 
     private boolean checkForKeyRotation(long now) {

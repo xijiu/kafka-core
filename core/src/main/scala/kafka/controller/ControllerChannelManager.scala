@@ -667,7 +667,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
       sendRequest(brokerId, updateMetadataRequestBuilder, (r: AbstractResponse) => {
         val federationClusterStateResponse = r.asInstanceOf[FederationClusterStateResponse]
         val result = federationClusterStateResponse.data().result()
-        println(s"federationClusterStateResponse broker is $brokerId, result is $result")
+        trace(s"federation ClusterState Response broker is $brokerId, result is $result")
       })
     }
   }
@@ -688,7 +688,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
         val syncOffsetResult = federationClusterStateResponse.data().syncOffsetResult()
         if (syncOffsetResult == 1) {
           federationHeartbeatManager.markMM2SyncOffsetOver()
-          println(s"federationHeartbeatManager markMM2SyncOffsetOver")
+          info(s"federation HeartbeatManager markMM2SyncOffsetOver syncOffsetResult $syncOffsetResult, brokerId $brokerId")
         }
       })
     }
@@ -707,7 +707,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     liveBrokerIds.foreach { brokerId =>
       sendRequest(brokerId, groupOffsetRequestBuilder, (r: AbstractResponse) => {
         val federationGroupOffsetResponse = r.asInstanceOf[FederationGroupOffsetResponse]
-        println(s"federationClusterStateResponse broker is $brokerId, errorCode is ${federationGroupOffsetResponse.data.errorCode()}")
+        trace(s"federationClusterStateResponse broker is $brokerId, errorCode is ${federationGroupOffsetResponse.data.errorCode()}")
       })
     }
   }

@@ -105,6 +105,6 @@ public class RetryUtil {
 
     private static final SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     public static String now() {
-        return sdf.format(new Date(System.currentTimeMillis()));
+        return Thread.currentThread().getId() + " : " + sdf.format(new Date(System.currentTimeMillis()));
     }
 }

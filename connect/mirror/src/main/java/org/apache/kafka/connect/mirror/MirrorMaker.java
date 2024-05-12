@@ -47,6 +47,7 @@ import net.sourceforge.argparse4j.inf.ArgumentParser;
 import net.sourceforge.argparse4j.inf.ArgumentParserException;
 import net.sourceforge.argparse4j.ArgumentParsers;
 
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -256,8 +257,6 @@ public class MirrorMaker {
         // Pass the shared admin to the distributed herder as an additional AutoCloseable object that should be closed when the
         // herder is stopped. MirrorMaker has multiple herders, and having the herder own the close responsibility is much easier than
         // tracking the various shared admin objects in this class.
-        System.out.println("for test :::, distributedConfig.originals() is : " + distributedConfig.originals());
-        System.out.println("for test :::, distributedConfig.values() is : " + distributedConfig.values());
         Herder herder = new DistributedHerder(distributedConfig, time, worker,
                 kafkaClusterId, statusBackingStore, configBackingStore,
                 advertisedUrl, CLIENT_CONFIG_OVERRIDE_POLICY, sharedAdmin);
@@ -298,6 +297,8 @@ public class MirrorMaker {
         }
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
+        clusters = new ArrayList<>();
+        clusters.add("kafka1");
         try {
             log.info("Kafka MirrorMaker initializing ...");
 

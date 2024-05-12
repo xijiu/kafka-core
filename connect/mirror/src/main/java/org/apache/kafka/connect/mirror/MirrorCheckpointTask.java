@@ -160,22 +160,6 @@ public class MirrorCheckpointTask extends SourceTask {
             long timestamp = System.currentTimeMillis();
             List<Checkpoint> checkpoints = checkpointsForGroup(group);
             checkpointsPerConsumerGroup.put(group, checkpoints);
-
-            if (sourceClusterAlias.equals("kafka1")) {
-                System.out.println("begin===========================================begin");
-                Collection<Node> nodes = sourceAdminClient.describeCluster().nodes().get();
-                for (Node node : nodes) {
-                    System.out.println("node.toString() is " + node.toString());
-                }
-                for (Checkpoint checkpoint : checkpoints) {
-                    System.out.println("for test ::: bbbbbbbbbb kafka1 -> kafka2, " + checkpoint.topicPartition() + " : " + checkpoint.upstreamOffset() + " : " + checkpoint.downstreamOffset());
-//                    if (sourceClusterAlias.equals("kafka1") && checkpoint.topicPartition().topic().contains("topic13")) {
-//                    }
-                }
-                System.out.println("end===========================================end");
-            }
-
-
             return checkpoints.stream()
                 .map(x -> checkpointRecord(x, timestamp))
                 .collect(Collectors.toList());
@@ -199,20 +183,6 @@ public class MirrorCheckpointTask extends SourceTask {
             // short circuit if stopping
             return Collections.emptyMap();
         }
-//        Map<TopicPartition, OffsetAndMetadata> map = sourceAdminClient.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get();
-//        Set<String> topics = map.keySet().stream().map(TopicPartition::topic).collect(Collectors.toSet());
-//        System.out.println("for test ::: sync sync sync topics are: " + topics);
-//        for (Entry<TopicPartition, OffsetAndMetadata> entry : map.entrySet()) {
-//            TopicPartition topicPartition = entry.getKey();
-//            OffsetAndMetadata offsetAndMetadata = entry.getValue();
-//            if (topicPartition.topic().equals("topic10")) {
-//                System.out.println("for test ::: topic10 offset is: " + offsetAndMetadata.offset());
-//            }
-//        }
-        Map<TopicPartition, OffsetAndMetadata> map = sourceAdminClient.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get();
-        if (sourceClusterAlias.equals("kafka1")) {
-            System.out.println("for test ::: origin listConsumerGroupOffsets are : " + map.toString());
-        }
         return sourceAdminClient.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get();
     }
 
@@ -220,7 +190,6 @@ public class MirrorCheckpointTask extends SourceTask {
             OffsetAndMetadata offsetAndMetadata) {
         long upstreamOffset = offsetAndMetadata.offset();
         long downstreamOffset = offsetSyncStore.translateDownstream(topicPartition, upstreamOffset);
-        System.out.println(topicPartition.topic() + ", upstreamOffset: " + upstreamOffset + ", downstreamOffset: " + downstreamOffset);
         return new Checkpoint(group, renameTopicPartition(topicPartition),
             upstreamOffset, downstreamOffset, offsetAndMetadata.metadata());
     }
@@ -258,51 +227,29 @@ public class MirrorCheckpointTask extends SourceTask {
     }
 
     private void refreshIdleConsumerGroupOffset() {
-//        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-//        String timeStr = sdf.format(new Date(System.currentTimeMillis()));
-//        System.out.println(timeStr + ", begin ========  for test ::: refreshIdleConsumerGroupOffset consumerGroups is " + consumerGroups);
-
         Map<String, KafkaFuture<ConsumerGroupDescription>> consumerGroupsDesc = targetAdminClient
             .describeConsumerGroups(consumerGroups).describedGroups();
 
-//        System.out.println(sdf.format(new Date(System.currentTimeMillis())) + " refreshIdleConsumerGroupOffset__1");
-
-        List<ConsumerGroupDescription> list = new ArrayList<>();
-
         for (String group : consumerGroups) {
             try {
-//                System.out.println(sdf.format(new Date(System.currentTimeMillis())) + " single group query refreshIdleConsumerGroupOffset begin " + group);
                 ConsumerGroupDescription consumerGroupDesc = consumerGroupsDesc.get(group).get();
-                list.add(consumerGroupDesc);
-//                System.out.println(sdf.format(new Date(System.currentTimeMillis())) + " single group query refreshIdleConsumerGroupOffset 1 " + group);
                 ConsumerGroupState consumerGroupState = consumerGroupDesc.state();
-//                System.out.println(sdf.format(new Date(System.currentTimeMillis())) + " single group query refreshIdleConsumerGroupOffset 2 " + group);
                 // sync offset to the target cluster only if the state of current consumer group is:
                 // (1) idle: because the consumer at target is not actively consuming the mirrored topic
                 // (2) dead: the new consumer that is recently created at source and never exist at target
                 if (consumerGroupState.equals(ConsumerGroupState.EMPTY)) {
-//                    System.out.println(sdf.format(new Date(System.currentTimeMillis())) + " single group query refreshIdleConsumerGroupOffset 3 " + group);
                     idleConsumerGroupsOffset.put(group, targetAdminClient.listConsumerGroupOffsets(group)
                         .partitionsToOffsetAndMetadata().get().entrySet().stream().collect(
                             Collectors.toMap(Entry::getKey, Entry::getValue)));
                 }
                 // new consumer upstream has state "DEAD" and will be identified during the offset sync-up
             } catch (InterruptedException | ExecutionException e) {
-                e.printStackTrace();
-                System.out.println("target cluster is " + targetClusterAlias + ", group is " + group + ", consumerGroups " + consumerGroups);
                 log.error("Error querying for consumer group {} on cluster {}.", group, targetClusterAlias, e);
             }
         }
-
-        System.out.println(MirrorUtils.now() + ", " + targetClusterAlias + ", for test ::: originConsumerGroupsOffset " + list);
-        System.out.println(MirrorUtils.now() + ", " + targetClusterAlias + ", for test ::: idleConsumerGroupsOffset idleConsumerGroupsOffset " + idleConsumerGroupsOffset);
     }
 
     Map<String, Map<TopicPartition, OffsetAndMetadata>> syncGroupOffset() {
-//        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-//        String timeStr = sdf.format(new Date(System.currentTimeMillis()));
-//        System.out.println(timeStr + ", begin =========== for test ::: invoke syncGroupOffset syncGroupOffset syncGroupOffset");
-
         boolean groupEmpty = checkpointsPerConsumerGroup.isEmpty();
 
         Map<String, Map<TopicPartition, OffsetAndMetadata>> offsetToSyncAll = new HashMap<>();
@@ -340,7 +287,7 @@ public class MirrorCheckpointTask extends SourceTask {
                 long latestDownstreamOffset = targetConsumerOffset.get(topicPartition).offset();
                 if (latestDownstreamOffset >= convertedOffset.offset()) {
                     log.trace("latestDownstreamOffset {} is larger than or equal to convertedUpstreamOffset {} for "
-                            + "TopicPartition {}", latestDownstreamOffset, convertedOffset.offset(), topicPartition);
+                        + "TopicPartition {}", latestDownstreamOffset, convertedOffset.offset(), topicPartition);
                     continue;
                 }
                 offsetToSync.put(topicPartition, convertedOffset);
@@ -361,38 +308,18 @@ public class MirrorCheckpointTask extends SourceTask {
         }
 
         idleConsumerGroupsOffset.clear();
-
-        System.out.println(MirrorUtils.now() + String.format(", from %s to %s", sourceClusterAlias, targetClusterAlias) + ", end =========== for test ::: syncGroupOffset " + offsetToSyncAll);
-
-
         return offsetToSyncAll;
     }
 
     private void sendSyncOverMark() {
-        System.out.println("for test ::: sendSyncOverMark !!!!");
-
         Map<TopicPartition, OffsetAndMetadata> offsetToSync = new HashMap<>();
         offsetToSync.put(new TopicPartition("test", 0), new OffsetAndMetadata(1L));
         syncGroupOffset("sendSyncOverMarkOverGroup", offsetToSync, 1);
+        log.debug("sendSyncOverMark success");
     }
 
-    void syncGroupOffset(String consumerGroupId, Map<TopicPartition, OffsetAndMetadata> offsetToSync,
-                         int rawTagged) {
+    void syncGroupOffset(String consumerGroupId, Map<TopicPartition, OffsetAndMetadata> offsetToSync, int rawTagged) {
         if (targetAdminClient != null) {
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-            String timeStr = sdf.format(new Date(System.currentTimeMillis()));
-            for (Entry<TopicPartition, OffsetAndMetadata> entry : offsetToSync.entrySet()) {
-                TopicPartition topicPartition = entry.getKey();
-                OffsetAndMetadata offsetAndMetadata = entry.getValue();
-                if (sourceClusterAlias.equals("kafka1") && topicPartition.topic().contains("topic13")) {
-                    System.out.printf(timeStr + " for test ::: syncGroupOffset =========== %s -> %s, group %s, topicPartition %s, offset %d%n",
-                            sourceClusterAlias, targetClusterAlias, consumerGroupId, topicPartition.toString(), offsetAndMetadata.offset());
-                }
-                if (sourceClusterAlias.equals("kafka2") && topicPartition.topic().contains("topic13")) {
-                    System.out.printf(timeStr + " for test ::: syncGroupOffset =========== %s -> %s, group %s, topicPartition %s, offset %d%n",
-                            sourceClusterAlias, targetClusterAlias, consumerGroupId, topicPartition.toString(), offsetAndMetadata.offset());
-                }
-            }
             targetAdminClient.alterConsumerGroupOffsets(consumerGroupId, offsetToSync, rawTagged);
             log.trace("sync-ed the offset for consumer group: {} with {} number of offset entries",
                       consumerGroupId, offsetToSync.size());

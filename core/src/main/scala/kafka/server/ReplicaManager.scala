@@ -1165,6 +1165,9 @@ class ReplicaManager(val config: KafkaConfig,
             minOneMessage = minOneMessage,
             clientMetadata = clientMetadata)
 
+//          println(s"for test ::: readInfo == null ${readInfo == null}")
+//          println(s"for test ::: readInfo.fetchedData == null ${readInfo.fetchedData == null}")
+
           val fetchDataInfo = if (shouldLeaderThrottle(quota, partition, replicaId)) {
             // If the partition is being throttled, simply return an empty set.
             FetchDataInfo(readInfo.fetchedData.fetchOffsetMetadata, MemoryRecords.EMPTY)
@@ -1207,6 +1210,7 @@ class ReplicaManager(val config: KafkaConfig,
             lastStableOffset = None,
             exception = Some(e))
         case e: Throwable =>
+          e.printStackTrace()
           brokerTopicStats.topicStats(tp.topic).failedFetchRequestRate.mark()
           brokerTopicStats.allTopicsStats.failedFetchRequestRate.mark()
 

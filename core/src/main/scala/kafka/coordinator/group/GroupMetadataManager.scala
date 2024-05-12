@@ -1170,19 +1170,6 @@ object GroupMetadataManager {
     }
   }
 
-  def test(memRecords: MemoryRecords): Unit = {
-//    memRecords.batches.forEach { batch =>
-//      for (record <- batch.asScala) {
-//        println("for test ::: record one")
-//        val key = readMessageKey(record.key())
-//        val value = readOffsetMessageValue(record.value())
-//        println(s"for test ::: key $key, value $value")
-//      }
-//    }
-
-
-  }
-
   /**
    * Decodes the group metadata messages' payload and retrieves its member metadata from it
    *

@@ -89,7 +89,7 @@ object MM2OffsetMappingManager extends Logging {
       }
     controllerOffsetMap = resultMap.result()
     controllerEpoch = newControllerEpoch
-    println(s"for test ::: receive syncControllerGroupOffset $controllerOffsetMap")
+    logger.trace(s"current broker receive controller GroupOffset $controllerOffsetMap")
   }
 
   /**
@@ -249,8 +249,8 @@ object MM2OffsetMappingManager extends Logging {
             checkpoint.consumerGroupId(), _ => new ConcurrentHashMap[TopicPartition, Checkpoint])
 
           topicPartitionMap.put(checkpoint.topicPartition(), checkpoint)
-          if (checkpoint.topicPartition().topic().contains("topic13")) {
-            println(s"${System.currentTimeMillis()} for test ::: new checkpoint content $checkpoint")
+          if (checkpoint.topicPartition().topic().contains("topic14")) {
+            println(s"receive checkpoint is ${checkpoint}")
           }
         }
       }

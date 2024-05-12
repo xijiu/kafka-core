@@ -253,7 +253,7 @@ class KafkaApis(val requestChannel: RequestChannel,
       syncGroupResult = 1
     }
 
-    println(s"for test ::: return to controller syncGroupResult $syncGroupResult")
+    logger.info(s"handle federation SyncOffset, return to controller syncGroupResult $syncGroupResult")
 
     requestHelper.sendResponseMaybeThrottle(request, _ => {
       val data = new FederationSyncOffsetResponseData()
@@ -295,7 +295,7 @@ class KafkaApis(val requestChannel: RequestChannel,
     } else if (requestType == 2) {
       receiveGroupOffsetFromController()
     } else {
-      println(s"for test ::: error $requestType")
+      logger.warn(s"handleFederationGroupOffset request type error: $requestType")
     }
   }
 
@@ -541,7 +541,7 @@ class KafkaApis(val requestChannel: RequestChannel,
     } else {
       if (isMM2MarkerMsg(offsetCommitRequest)) {
         // 尝试标记当前集群启动后，是否从MM2同步完整的group offset，至少一次
-        tryMarkMM2SyncGroupOffsetAtLeastOnce(offsetCommitRequest.data().unknownTaggedFields())
+        tryMarkMM2SyncGroupOffsetSuccess(offsetCommitRequest.data().unknownTaggedFields())
         sendResponseCallback(Map.empty)
         return
       }
@@ -643,24 +643,20 @@ class KafkaApis(val requestChannel: RequestChannel,
   private def isMM2MarkerMsg(offsetCommitRequest: OffsetCommitRequest): Boolean = {
     val tagList = offsetCommitRequest.data().unknownTaggedFields()
     if (tagList != null && tagList.size() > 0) {
-      println(s"for test ::: receive tagList is $tagList")
       val tagEntry = tagList.get(0)
-      if (tagEntry.tag == 1) {
-        println("for test ::: receive tagEntry.tag == 1 msg")
-      }
       return tagEntry.tag == 1
     }
 
     false
   }
 
-  private def tryMarkMM2SyncGroupOffsetAtLeastOnce(rawTaggedList: util.List[RawTaggedField]): Unit = {
+  private def tryMarkMM2SyncGroupOffsetSuccess(rawTaggedList: util.List[RawTaggedField]): Unit = {
     if (!GroupMetadataManager.MM2SyncGroupOffset) {
       if (rawTaggedList != null && rawTaggedList.size() > 0) {
         val rawTagged = rawTaggedList.get(0)
         if (rawTagged.tag() == 1) {
           GroupMetadataManager.MM2SyncGroupOffset = true
-          println("for test ::: tryMarkMM2SyncGroupOffsetAtLeastOnce mark true")
+          logger.info("tryMarkMM2SyncGroupOffsetAtLeastOnce mark true")
         }
       }
     }
@@ -1687,7 +1683,7 @@ class KafkaApis(val requestChannel: RequestChannel,
       || currState == ClusterState.FEDERATION_CONNECTING
       || currState == ClusterState.FEDERATION_ALONE) {
       if (!isFromMM2(joinGroupRequest)) {
-        println("for test ::: RejectJoinGroupRequest")
+        logger.info(s"reject consumer join group, current cluster state is $currState, joinGroupRequest $joinGroupRequest")
         return true
       }
     }

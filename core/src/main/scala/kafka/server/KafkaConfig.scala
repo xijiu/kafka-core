@@ -378,6 +378,9 @@ object KafkaConfig {
   val FederationModeProp = "federation.mode"
   val FederationLocalClusterNameProp = "federation.local.cluster.name"
   val FederationRemoteClusterNameProp = "federation.remote.cluster.name"
+  var FederationOriginMode = true
+  var FederationOriginLocalClusterName = ""
+  var FederationOriginRemoteClusterName = ""
 
   /** KRaft mode configs */
   val ProcessRolesProp = "process.roles"

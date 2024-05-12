@@ -646,7 +646,6 @@ class DynamicLogConfig(logManager: LogManager, server: KafkaBroker) extends Brok
       props ++= newBrokerDefaults
       props ++= log.config.originals.asScala.filter { case (k, _) => log.config.overriddenConfigs.contains(k) }
 
-      println("for test ::: " + log.topicPartition + ", props is " + props + ", overriddenConfigs is " + log.config.overriddenConfigs)
       val logConfig = LogConfig(props.asJava, log.config.overriddenConfigs)
       log.updateConfig(logConfig)
     }

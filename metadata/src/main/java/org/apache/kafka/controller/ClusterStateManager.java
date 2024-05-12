@@ -16,7 +16,9 @@
  */
 package org.apache.kafka.controller;
 
+import org.apache.kafka.common.utils.LogContext;
 import org.apache.kafka.metadata.ClusterState;
+import org.slf4j.Logger;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -36,6 +38,8 @@ import static org.apache.kafka.metadata.ClusterState.FEDERATION_DISASTER;
  * 集群状态管理器
  */
 public class ClusterStateManager {
+    private static LogContext logContext = new LogContext(String.format("[Controller %d] ", 1));
+    private static Logger log = logContext.logger(ClusterStateManager.class);
     private static volatile ClusterState currentClusterState = INIT;
     private static final Map<ClusterState, Set<ClusterState>> NEXT_STATE_MAP = new HashMap<>();
     private static int controllerEpoch = -1;
@@ -96,7 +100,9 @@ public class ClusterStateManager {
             long now = System.currentTimeMillis();
             long cost = now - lastStateChangeTime;
             lastStateChangeTime = now;
-            System.out.println("for test ::: ClusterState changed, from " + oldClusterState + ", to " + targetClusterState + ", original state lasted for " + (cost / 1000) + "s");
+
+            log.info("cluster state changed, from {} to {}, original state lasted for {}s",
+                    oldClusterState, targetClusterState, (cost / 1000));
             return true;
         } else {
             return false;

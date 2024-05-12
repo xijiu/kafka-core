@@ -51,7 +51,7 @@ class OffsetSyncStore implements AutoCloseable {
         OffsetSync offsetSync = latestOffsetSync(sourceTopicPartition);
         if (offsetSync.upstreamOffset() > upstreamOffset) {
             // Offset is too far in the past to translate accurately
-            System.out.println("curr upstreamOffset is " + upstreamOffset + ", and cache upstreamOffset is " + offsetSync.upstreamOffset());
+            System.out.println("for test ::: curr upstreamOffset is " + upstreamOffset + ", and cache upstreamOffset is " + offsetSync.upstreamOffset());
             return -1;
         }
         long upstreamStep = upstreamOffset - offsetSync.upstreamOffset();
@@ -75,6 +75,7 @@ class OffsetSyncStore implements AutoCloseable {
     protected void handleRecord(ConsumerRecord<byte[], byte[]> record) {
         OffsetSync offsetSync = OffsetSync.deserializeRecord(record);
         TopicPartition sourceTopicPartition = offsetSync.topicPartition();
+        System.out.printf("generic topic mm2-offset-syncs data, tp %s, offsetSync %s%n", sourceTopicPartition, offsetSync);
         offsetSyncs.put(sourceTopicPartition, offsetSync);
     }
 

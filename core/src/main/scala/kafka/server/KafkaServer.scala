@@ -109,6 +109,11 @@ class KafkaServer(
   var dataPlaneRequestProcessor: KafkaApis = null
   var controlPlaneRequestProcessor: KafkaApis = null
 
+  // 将这3个参数放在静态变量中，后期不会发生变化
+  KafkaConfig.FederationOriginMode = config.federationMode
+  KafkaConfig.FederationOriginLocalClusterName = config.federationLocalClusterName
+  KafkaConfig.FederationOriginRemoteClusterName = config.federationRemoteClusterName
+
   var authorizer: Option[Authorizer] = None
   var socketServer: SocketServer = null
   var dataPlaneRequestHandlerPool: KafkaRequestHandlerPool = null
@@ -700,6 +705,9 @@ class KafkaServer(
           CoreUtils.swallow(transactionCoordinator.shutdown(), this)
         if (groupCoordinator != null)
           CoreUtils.swallow(groupCoordinator.shutdown(), this)
+
+        // 关闭MM2的offset相关资源
+        MM2OffsetMappingManager.shutdown()
 
         if (tokenManager != null)
           CoreUtils.swallow(tokenManager.shutdown(), this)

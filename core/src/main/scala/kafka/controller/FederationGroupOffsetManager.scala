@@ -18,6 +18,7 @@ package kafka.controller
 
 import kafka.mm2.MM2OffsetMappingManager
 import kafka.server.KafkaConfig
+import kafka.utils.Logging
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.message.{FederationGroupOffsetRequestData, FederationGroupOffsetResponseData}
 import org.apache.kafka.common.requests.{AbstractResponse, FederationGroupOffsetRequest, FederationGroupOffsetResponse}
@@ -37,7 +38,7 @@ object FederationGroupOffsetManager {
 class FederationGroupOffsetManager(config: KafkaConfig,
                                    controllerChannelManager: ControllerChannelManager,
                                    controllerContext: ControllerContext,
-                                   brokerRequestBatch: ControllerBrokerRequestBatch) {
+                                   brokerRequestBatch: ControllerBrokerRequestBatch) extends Logging {
 
   def collectAndMarkClusterState(partitionLeadershipMap :Map[TopicPartition, LeaderIsrAndControllerEpoch]): Unit = {
     if (!config.federationMode) {
@@ -87,7 +88,8 @@ class FederationGroupOffsetManager(config: KafkaConfig,
       groupOffsetRequest
     }).collect(Collectors.toList())
 
-    println(s"for test ::: notify all brokers group offset are $groupOffsetRequests")
+    logger.info(s"syncGroupOffsetsToAllBrokers notify all brokers group offset are $groupOffsetRequests")
+    println(s"syncGroupOffsetsToAllBrokers notify all brokers group offset are $groupOffsetRequests")
     FederationGroupOffsetManager.groupOffsetList = groupOffsetRequests
     brokerRequestBatch.syncGroupOffsetsToAllBrokers(controllerContext.epoch)
   }

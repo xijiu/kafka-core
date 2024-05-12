@@ -18,6 +18,7 @@ package kafka.controller
 
 import kafka.mm2.HeartBeatManager
 import kafka.server.{ConfigEntityName, ConfigType, KafkaConfig}
+import kafka.utils.Logging
 import kafka.zk.AdminZkClient
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.requests.{AbstractResponse, FederationHeartbeatRequest, FederationHeartbeatResponse}
@@ -34,7 +35,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
                                  controllerChannelManager: ControllerChannelManager,
                                  controllerContext: ControllerContext,
                                  brokerRequestBatch: ControllerBrokerRequestBatch,
-                                 adminZkClient: AdminZkClient) {
+                                 adminZkClient: AdminZkClient) extends Logging {
 
   /* 本地heartbeats的最近一次的心跳时间 */
   @volatile
@@ -56,7 +57,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
     if (currState == ClusterState.FEDERATION_INIT) {
       val properties = adminZkClient.fetchEntityConfig(ConfigType.Broker, ConfigEntityName.Default)
       val zkClusterState = properties.getProperty(KafkaConfig.FederationClusterState)
-      println(s"for test ::: zkClusterState is $zkClusterState")
+      info(s"init cluster state: $zkClusterState")
       if (zkClusterState != null && zkClusterState.nonEmpty) {
         if (zkClusterState == ClusterState.FEDERATION_DISASTER.value.toString) {
           changeClusterState(ClusterState.FEDERATION_DISASTER)
@@ -179,7 +180,9 @@ class FederationHeartbeatManager(config: KafkaConfig,
         if (lastTimestamp > 0) {
           localLastHeartbeatTime = lastTimestamp
         }
-        println(s"for test ::: local lastHeartbeatTime is $localLastHeartbeatTime, currState ${ClusterStateManager.currentState()}")
+
+        info(s"collect heartbeat, local  lastHeartbeatTime is $localLastHeartbeatTime, currState ${ClusterStateManager.currentState()}")
+        println(s"collect heartbeat, local  lastHeartbeatTime is $localLastHeartbeatTime, currState ${ClusterStateManager.currentState()}")
       })
     }
 
@@ -192,7 +195,8 @@ class FederationHeartbeatManager(config: KafkaConfig,
         if (lastTimestamp > 0) {
           remoteLastHeartbeatTime = lastTimestamp
         }
-        println(s"for test ::: remote remoteHeartbeatTime is $remoteLastHeartbeatTime")
+        info(s"collect heartbeat, remote lastHeartbeatTime is $remoteLastHeartbeatTime")
+        println(s"collect heartbeat, remote lastHeartbeatTime is $remoteLastHeartbeatTime")
       })
     }
   }

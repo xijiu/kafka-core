@@ -46,6 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -254,8 +255,6 @@ public class MirrorMaker2 {
         // Pass the shared admin to the distributed herder as an additional AutoCloseable object that should be closed when the
         // herder is stopped. MirrorMaker has multiple herders, and having the herder own the close responsibility is much easier than
         // tracking the various shared admin objects in this class.
-        System.out.println("for test :::, distributedConfig.originals() is : " + distributedConfig.originals());
-        System.out.println("for test :::, distributedConfig.values() is : " + distributedConfig.values());
         Herder herder = new DistributedHerder(distributedConfig, time, worker,
                 kafkaClusterId, statusBackingStore, configBackingStore,
                 advertisedUrl, CLIENT_CONFIG_OVERRIDE_POLICY, sharedAdmin);
@@ -278,7 +277,7 @@ public class MirrorMaker2 {
     }
 
     public static void main(String[] args) {
-        args = new String[]{"/Users/likangning/product/kafka-core/config/mm2_2.properties"};
+        args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
         parser.description("MirrorMaker 2.0 driver");
         parser.addArgument("config").type(Arguments.fileType().verifyCanRead())
@@ -296,6 +295,8 @@ public class MirrorMaker2 {
         }
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
+        clusters = new ArrayList<>();
+        clusters.add("kafka2");
         try {
             log.info("Kafka MirrorMaker initializing ...");
 
