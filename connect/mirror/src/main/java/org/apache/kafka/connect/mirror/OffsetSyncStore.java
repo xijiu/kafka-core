@@ -51,7 +51,7 @@ class OffsetSyncStore implements AutoCloseable {
         OffsetSync offsetSync = latestOffsetSync(sourceTopicPartition);
         if (offsetSync.upstreamOffset() > upstreamOffset) {
             // Offset is too far in the past to translate accurately
-            System.out.println("for test ::: curr upstreamOffset is " + upstreamOffset + ", and cache upstreamOffset is " + offsetSync.upstreamOffset());
+            System.out.println(String.format("for test ::: topic %s, curr upstreamOffset is %s, and cache upstreamOffset is %s", sourceTopicPartition, upstreamOffset, offsetSync.upstreamOffset()));
             return -1;
         }
         long upstreamStep = upstreamOffset - offsetSync.upstreamOffset();

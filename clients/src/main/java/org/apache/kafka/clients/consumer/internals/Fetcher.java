@@ -262,6 +262,11 @@ public class Fetcher<K, V> implements Closeable {
                     .toForget(data.toForget())
                     .rackId(clientRackId);
 
+            int joinGroupRawTag = AbstractCoordinator.getJoinGroupRawTag();
+            if (joinGroupRawTag >= 0) {
+                request.tag(joinGroupRawTag);
+            }
+
             log.debug("Sending {} {} to broker {}", isolationLevel, data, fetchTarget);
 
             RequestFuture<ClientResponse> future = client.send(fetchTarget, request);

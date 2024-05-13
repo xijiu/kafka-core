@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.concurrent.Semaphore;
 import java.time.Duration;
@@ -140,6 +141,9 @@ public class MirrorSourceTask extends SourceTask {
             List<SourceRecord> sourceRecords = new ArrayList<>(records.count());
             for (ConsumerRecord<byte[], byte[]> record : records) {
                 SourceRecord converted = convertRecord(record);
+                if (record.topic().equals(MirrorUtils.testTopic)) {
+                    System.out.println(String.format("for test ::: it's here, source record, offset %s", converted.sourceOffset()));
+                }
                 sourceRecords.add(converted);
                 TopicPartition topicPartition = new TopicPartition(converted.topic(), converted.kafkaPartition());
                 metrics.recordAge(topicPartition, System.currentTimeMillis() - record.timestamp());
@@ -193,8 +197,14 @@ public class MirrorSourceTask extends SourceTask {
     private void maybeSyncOffsets(TopicPartition topicPartition, long upstreamOffset,
             long downstreamOffset) {
         PartitionState partitionState =
-            partitionStates.computeIfAbsent(topicPartition, x -> new PartitionState(maxOffsetLag));
-        if (partitionState.update(upstreamOffset, downstreamOffset)) {
+            partitionStates.computeIfAbsent(topicPartition, x -> {
+                PartitionState cachePartitionState = PartitionState.totalPartitionStateMap.get(topicPartition);
+                if (cachePartitionState != null) {
+                    return cachePartitionState;
+                }
+                return new PartitionState(maxOffsetLag);
+            });
+        if (partitionState.update(topicPartition, upstreamOffset, downstreamOffset)) {
             sendOffsetSync(topicPartition, upstreamOffset, downstreamOffset);
         }
     }
@@ -215,6 +225,9 @@ public class MirrorSourceTask extends SourceTask {
             } else {
                 log.trace("Sync'd offsets for {}: {}=={}", topicPartition,
                     upstreamOffset, downstreamOffset);
+            }
+            if (offsetSync.topicPartition().topic().equals(MirrorUtils.testTopic)) {
+                System.out.println(String.format("for test ::: it's here 222, offsetSync %s", offsetSync));
             }
             outstandingOffsetSyncs.release();
         });
@@ -264,6 +277,7 @@ public class MirrorSourceTask extends SourceTask {
     }
 
     static class PartitionState {
+        private static Map<TopicPartition, PartitionState> totalPartitionStateMap = new ConcurrentHashMap<>();
         long previousUpstreamOffset = -1L;
         long previousDownstreamOffset = -1L;
         long lastSyncUpstreamOffset = -1L;
@@ -272,6 +286,13 @@ public class MirrorSourceTask extends SourceTask {
 
         PartitionState(long maxOffsetLag) {
             this.maxOffsetLag = maxOffsetLag;
+        }
+
+        boolean update(TopicPartition topicPartition, long upstreamOffset, long downstreamOffset) {
+            if (!totalPartitionStateMap.containsKey(topicPartition)) {
+                totalPartitionStateMap.put(topicPartition, this);
+            }
+            return update(upstreamOffset, downstreamOffset);
         }
 
         // true if we should emit an offset sync
@@ -283,6 +304,8 @@ public class MirrorSourceTask extends SourceTask {
                     || downstreamOffset - downstreamTargetOffset >= maxOffsetLag
                     || upstreamOffset - previousUpstreamOffset != 1L
                     || downstreamOffset < previousDownstreamOffset) {
+                System.out.println(String.format("for test ::: it's here, update update update, currUpstreamOffset %d, currDownstreamOffset %d, previousUpstreamOffset %d, previousDownstreamOffset %d, lastSyncUpstreamOffset %d, lastSyncDownstreamOffset %d, maxOffsetLag %d",
+                        upstreamOffset, downstreamOffset, previousUpstreamOffset, previousDownstreamOffset, lastSyncUpstreamOffset, lastSyncDownstreamOffset, maxOffsetLag));
                 lastSyncUpstreamOffset = upstreamOffset;
                 lastSyncDownstreamOffset = downstreamOffset;
                 shouldSyncOffsets = true;

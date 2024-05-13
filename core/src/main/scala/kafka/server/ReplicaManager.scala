@@ -1164,10 +1164,7 @@ class ReplicaManager(val config: KafkaConfig,
             fetchOnlyFromLeader = fetchOnlyFromLeader,
             minOneMessage = minOneMessage,
             clientMetadata = clientMetadata)
-
-//          println(s"for test ::: readInfo == null ${readInfo == null}")
-//          println(s"for test ::: readInfo.fetchedData == null ${readInfo.fetchedData == null}")
-
+          
           val fetchDataInfo = if (shouldLeaderThrottle(quota, partition, replicaId)) {
             // If the partition is being throttled, simply return an empty set.
             FetchDataInfo(readInfo.fetchedData.fetchOffsetMetadata, MemoryRecords.EMPTY)

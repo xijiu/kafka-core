@@ -375,7 +375,7 @@ class Log(@volatile private var _dir: File,
       0
   }
 
-  private def judgeRemoteTopic(topicName: String): Boolean = {
+  private def isRemoteTopic(topicName: String): Boolean = {
     topicName.startsWith(KafkaConfig.FederationOriginRemoteClusterName)
   }
 
@@ -1635,7 +1635,11 @@ class Log(@volatile private var _dir: File,
   /**
    * 通过判断FetchIsolation类型，来判断请求是否来自consumer
    */
-  def isFromConsumer(isolation: FetchIsolation): Boolean = {
+  private def isFromConsumer(isolation: FetchIsolation, clientMetadata: Option[ClientMetadata]): Boolean = {
+    if (isFromMM2(clientMetadata)) {
+      return false
+    }
+
     isolation == FetchHighWatermark || isolation == FetchTxnCommitted
   }
 
@@ -1670,6 +1674,17 @@ class Log(@volatile private var _dir: File,
            isolation: FetchIsolation,
            minOneMessage: Boolean): FetchDataInfo = {
     read(startOffset, maxLength, isolation, minOneMessage, Option.empty)
+  }
+
+  private def isFromMM2(clientMetadata: Option[ClientMetadata]): Boolean = {
+    if (clientMetadata != null && clientMetadata.isDefined) {
+      val clientMetadataObj = clientMetadata.get
+      if (clientMetadataObj != null) {
+        return clientMetadataObj.tagRaw() == 1
+      }
+    }
+
+    false
   }
 
   /**
@@ -1714,7 +1729,7 @@ class Log(@volatile private var _dir: File,
 //      if (topicPartition.topic().contains("topic21")) {
 //        println(s"for test ::: isRemoteTopic ${judgeRemoteTopic(topicPartition.topic())} isFromConsumer(isolation) ${isFromConsumer(isolation)}, topicPartition.topic() is ${topicPartition.topic()}")
 //      }
-      if (judgeRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation)) {
+      if (isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
         val currentState = ClusterStateManager.currentState()
         currentState match {
           case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_CONNECTING | ClusterState.FEDERATION_ALONE =>

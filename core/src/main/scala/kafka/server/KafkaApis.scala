@@ -812,12 +812,18 @@ class KafkaApis(val requestChannel: RequestChannel,
 
     val clientMetadata: Option[ClientMetadata] = if (versionId >= 11) {
       // Fetch API version 11 added preferred replica logic
-      Some(new DefaultClientMetadata(
+      val clientMetadata = Some(new DefaultClientMetadata(
         fetchRequest.rackId,
         clientId,
         request.context.clientAddress,
         request.context.principal,
         request.context.listenerName.value))
+
+      val taggedFields = fetchRequest.data().unknownTaggedFields()
+      if (taggedFields.size() > 0) {
+        clientMetadata.get.setTagRaw(taggedFields.get(0).tag)
+      }
+      clientMetadata
     } else {
       None
     }

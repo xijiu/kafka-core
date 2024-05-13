@@ -36,6 +36,8 @@ import java.util.regex.Pattern;
 /** Internal utility methods. */
 final class MirrorUtils {
 
+    public static final String testTopic = "topic5";
+
     // utility class
     private MirrorUtils() {}
 

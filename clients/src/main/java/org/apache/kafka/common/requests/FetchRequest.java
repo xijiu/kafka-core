@@ -22,6 +22,7 @@ import org.apache.kafka.common.message.FetchRequestData;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.ByteBufferAccessor;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
 import org.apache.kafka.common.record.MemoryRecords;
 import org.apache.kafka.common.record.RecordBatch;
 import org.apache.kafka.common.utils.Utils;
@@ -153,6 +154,7 @@ public class FetchRequest extends AbstractRequest {
         private FetchMetadata metadata = FetchMetadata.LEGACY;
         private List<TopicPartition> toForget = Collections.emptyList();
         private String rackId = "";
+        private int tag = -1;
 
         public static Builder forConsumer(int maxWait, int minBytes, Map<TopicPartition, PartitionData> fetchData) {
             return new Builder(ApiKeys.FETCH.oldestVersion(), ApiKeys.FETCH.latestVersion(),
@@ -185,6 +187,11 @@ public class FetchRequest extends AbstractRequest {
 
         public Builder rackId(String rackId) {
             this.rackId = rackId;
+            return this;
+        }
+
+        public Builder tag(int tag) {
+            this.tag = tag;
             return this;
         }
 
@@ -257,6 +264,11 @@ public class FetchRequest extends AbstractRequest {
                 fetchRequestData.setSessionId(metadata.sessionId());
             }
             fetchRequestData.setRackId(rackId);
+            if (tag >= 0) {
+                List<RawTaggedField> taggedFields = fetchRequestData.unknownTaggedFields();
+                RawTaggedField field = new RawTaggedField(tag, new byte[0]);
+                taggedFields.add(field);
+            }
 
             return new FetchRequest(fetchRequestData, version);
         }

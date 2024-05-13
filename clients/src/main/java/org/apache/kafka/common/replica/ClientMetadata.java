@@ -51,6 +51,10 @@ public interface ClientMetadata {
      */
     String listenerName();
 
+    int tagRaw();
+
+    void setTagRaw(int tagRaw);
+
 
     class DefaultClientMetadata implements ClientMetadata {
         private final String rackId;
@@ -58,6 +62,7 @@ public interface ClientMetadata {
         private final InetAddress clientAddress;
         private final KafkaPrincipal principal;
         private final String listenerName;
+        private int tagRaw;
 
         public DefaultClientMetadata(String rackId, String clientId, InetAddress clientAddress,
                                      KafkaPrincipal principal, String listenerName) {
@@ -94,6 +99,16 @@ public interface ClientMetadata {
         }
 
         @Override
+        public int tagRaw() {
+            return tagRaw;
+        }
+
+        @Override
+        public void setTagRaw(int tagRaw) {
+            this.tagRaw = tagRaw;
+        }
+
+        @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
@@ -102,12 +117,13 @@ public interface ClientMetadata {
                     Objects.equals(clientId, that.clientId) &&
                     Objects.equals(clientAddress, that.clientAddress) &&
                     Objects.equals(principal, that.principal) &&
-                    Objects.equals(listenerName, that.listenerName);
+                    Objects.equals(listenerName, that.listenerName) &&
+                    Objects.equals(tagRaw, that.tagRaw);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(rackId, clientId, clientAddress, principal, listenerName);
+            return Objects.hash(rackId, clientId, clientAddress, principal, listenerName, tagRaw);
         }
 
         @Override
@@ -118,6 +134,7 @@ public interface ClientMetadata {
                     ", clientAddress=" + clientAddress +
                     ", principal=" + principal +
                     ", listenerName='" + listenerName + '\'' +
+                    ", tagRaw='" + tagRaw + '\'' +
                     '}';
         }
     }

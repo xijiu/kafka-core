@@ -172,6 +172,10 @@ public abstract class AbstractCoordinator implements Closeable {
         JOIN_GROUP_TAG_THREAD_LOCAL = tag;
     }
 
+    public static int getJoinGroupRawTag() {
+        return JOIN_GROUP_TAG_THREAD_LOCAL;
+    }
+
     /**
      * Unique identifier for the class of supported protocols (e.g. "consumer" or "connect").
      * @return Non-null protocol type name

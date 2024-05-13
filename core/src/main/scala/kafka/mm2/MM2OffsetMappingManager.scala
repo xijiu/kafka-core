@@ -124,11 +124,14 @@ object MM2OffsetMappingManager extends Logging {
 
 
   def queryLocalCommitOffset(groupId: String, topicPartition: TopicPartition): Long = {
-    val topicPartitionMap = controllerOffsetMap.get(groupId)
-    if (topicPartitionMap != null) {
-      val offsets = topicPartitionMap.get(topicPartition)
-      if (offsets != null) {
-        return offsets.downstreamOffset
+    val topicPartitionMapOption = controllerOffsetMap.get(groupId)
+    if (topicPartitionMapOption != null) {
+      val topicPartitionMap = topicPartitionMapOption.orNull
+      if (topicPartitionMap != null) {
+        val offsets = topicPartitionMap.get(topicPartition)
+        if (offsets != null && offsets.isDefined) {
+          return offsets.get.downstreamOffset
+        }
       }
     }
 
