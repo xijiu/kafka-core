@@ -22,9 +22,10 @@ import com.yammer.metrics.core.{Gauge, Timer}
 import kafka.api._
 import kafka.cluster.Broker
 import kafka.metrics.KafkaMetricsGroup
-import kafka.server.KafkaConfig
+import kafka.server.{ConfigEntityName, ConfigType, KafkaConfig}
 import kafka.utils._
 import kafka.utils.Implicits._
+import kafka.zk.AdminZkClient
 import org.apache.kafka.clients._
 import org.apache.kafka.common.message.LeaderAndIsrRequestData.LeaderAndIsrPartitionState
 import org.apache.kafka.common.message.StopReplicaRequestData.{StopReplicaPartitionState, StopReplicaTopicState}
@@ -37,7 +38,7 @@ import org.apache.kafka.common.security.JaasContext
 import org.apache.kafka.common.security.auth.SecurityProtocol
 import org.apache.kafka.common.utils.{LogContext, Time}
 import org.apache.kafka.common.{KafkaException, Node, Reconfigurable, TopicPartition, Uuid}
-import org.apache.kafka.controller.ClusterStateManager
+import org.apache.kafka.metadata.ClusterState
 
 import scala.jdk.CollectionConverters._
 import scala.collection.mutable.HashMap
@@ -321,8 +322,9 @@ class ControllerBrokerRequestBatch(config: KafkaConfig,
                                    controllerChannelManager: ControllerChannelManager,
                                    controllerEventManager: ControllerEventManager,
                                    controllerContext: ControllerContext,
-                                   stateChangeLogger: StateChangeLogger)
-  extends AbstractControllerBrokerRequestBatch(config, controllerContext, stateChangeLogger) {
+                                   stateChangeLogger: StateChangeLogger,
+                                   adminZkClient: AdminZkClient = null)
+  extends AbstractControllerBrokerRequestBatch(config, controllerContext, stateChangeLogger, adminZkClient) {
 
   def sendEvent(event: ControllerEvent): Unit = {
     controllerEventManager.put(event)
@@ -338,7 +340,8 @@ class ControllerBrokerRequestBatch(config: KafkaConfig,
 
 abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
                                                     controllerContext: ControllerContext,
-                                                    stateChangeLogger: StateChangeLogger) extends Logging {
+                                                    stateChangeLogger: StateChangeLogger,
+                                                    adminZkClient: AdminZkClient) extends Logging {
   val controllerId: Int = config.brokerId
   val leaderAndIsrRequestMap = mutable.Map.empty[Int, mutable.Map[TopicPartition, LeaderAndIsrPartitionState]]
   val stopReplicaRequestMap = mutable.Map.empty[Int, mutable.Map[TopicPartition, StopReplicaPartitionState]]
@@ -653,7 +656,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     stopReplicaRequestMap.clear()
   }
 
-  def syncClusterStateRequests(controllerEpoch: Int): Unit = {
+  def syncClusterStateRequests(controllerEpoch: Int, newState: ClusterState): Unit = {
     val liveBrokerIds = controllerContext.liveBrokerIds
 //    stateChangeLog.info(s"Sending cluster state request to brokers $liveBrokerIds ")
 
@@ -662,7 +665,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
     liveBrokerIds.foreach { brokerId =>
       val brokerEpoch = controllerContext.liveBrokerIdAndEpochs(brokerId)
       val updateMetadataRequestBuilder = new FederationClusterStateRequest.Builder(updateMetadataRequestVersion,
-        controllerId, controllerEpoch, brokerEpoch, ClusterStateManager.currentState().value)
+        controllerId, controllerEpoch, brokerEpoch, newState.value)
 
       sendRequest(brokerId, updateMetadataRequestBuilder, (r: AbstractResponse) => {
         val federationClusterStateResponse = r.asInstanceOf[FederationClusterStateResponse]
@@ -688,8 +691,8 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
         val syncOffsetResult = federationClusterStateResponse.data().syncOffsetResult()
         if (syncOffsetResult == 1) {
           federationHeartbeatManager.markMM2SyncOffsetOver()
-          info(s"federation HeartbeatManager markMM2SyncOffsetOver syncOffsetResult $syncOffsetResult, brokerId $brokerId")
         }
+        info(s"federation HeartbeatManager markMM2SyncOffsetOver syncOffsetResult $syncOffsetResult, brokerId $brokerId")
       })
     }
   }
@@ -713,6 +716,22 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
   }
 
 
+  private def fetchInitState(): ClusterState = {
+    if (adminZkClient != null) {
+      val properties = adminZkClient.fetchEntityConfig(ConfigType.Broker, ConfigEntityName.Default)
+      val zkClusterState = properties.getProperty(KafkaConfig.FederationClusterState)
+      if (zkClusterState != null && zkClusterState.nonEmpty) {
+        return ClusterState.fromValue(zkClusterState.toInt)
+      }
+    }
+
+    if (KafkaConfig.FederationOriginMode) {
+      ClusterState.FEDERATION_INIT
+    } else {
+      ClusterState.STAND_ALONE
+    }
+  }
+
   /**
    * 在发生元数据变动时，将会调用此方法
    */
@@ -722,7 +741,7 @@ abstract class AbstractControllerBrokerRequestBatch(config: KafkaConfig,
       sendLeaderAndIsrRequest(controllerEpoch, stateChangeLog)
       sendUpdateMetadataRequests(controllerEpoch, stateChangeLog)
       sendStopReplicaRequests(controllerEpoch, stateChangeLog)
-      syncClusterStateRequests(controllerEpoch)
+      syncClusterStateRequests(controllerEpoch, fetchInitState())
       syncGroupOffsetsToAllBrokers(controllerEpoch)
     } catch {
       case e: Throwable =>

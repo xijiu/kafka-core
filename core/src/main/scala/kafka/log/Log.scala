@@ -28,7 +28,7 @@ import java.util.concurrent.{ConcurrentNavigableMap, ConcurrentSkipListMap, Time
 import java.util.regex.Pattern
 import kafka.api.{ApiVersion, KAFKA_0_10_0_IV0}
 import kafka.common.{LogSegmentOffsetOverflowException, LongRef, OffsetsOutOfOrderException, UnexpectedAppendOffsetException}
-import kafka.coordinator.group.GroupMetadata
+import kafka.coordinator.group.{GroupCoordinator, GroupMetadata}
 import kafka.log.AppendOrigin.RaftLeader
 import kafka.message.{BrokerCompressionCodec, CompressionCodec, NoCompressionCodec}
 import kafka.metrics.KafkaMetricsGroup
@@ -373,10 +373,6 @@ class Log(@volatile private var _dir: File,
       config.segmentSize
     else
       0
-  }
-
-  private def isRemoteTopic(topicName: String): Boolean = {
-    topicName.startsWith(KafkaConfig.FederationOriginRemoteClusterName)
   }
 
   def updateConfig(newConfig: LogConfig): Unit = {
@@ -1653,8 +1649,16 @@ class Log(@volatile private var _dir: File,
     val clientMeta = clientMetadata.orNull
     if (clientMeta != null) {
       val groupId = GroupMetadata.queryGroupIdByClientId(clientMeta.clientId())
-      val downstreamOffset = MM2OffsetMappingManager.queryLocalCommitOffset(groupId, topicPartition)
-      return downstreamOffset
+      val remoteOffset = MM2OffsetMappingManager.queryLocalCommitOffset(groupId, topicPartition)
+      val groupOpt = GroupCoordinator.singleGroupCoordinator.groupManager.getGroup(groupId)
+      var localOffset: Long = -1L
+      if (groupOpt != null && groupOpt.isDefined) {
+        val offsetAndMetadataOpt = groupOpt.get.offset(topicPartition)
+        if (offsetAndMetadataOpt != null && offsetAndMetadataOpt.isDefined) {
+          localOffset = offsetAndMetadataOpt.get.offset
+        }
+      }
+      return Math.max(localOffset, remoteOffset)
     }
 
     -1L
@@ -1729,21 +1733,21 @@ class Log(@volatile private var _dir: File,
 //      if (topicPartition.topic().contains("topic21")) {
 //        println(s"for test ::: isRemoteTopic ${judgeRemoteTopic(topicPartition.topic())} isFromConsumer(isolation) ${isFromConsumer(isolation)}, topicPartition.topic() is ${topicPartition.topic()}")
 //      }
-      if (isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
+      if (Log.isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
         val currentState = ClusterStateManager.currentState()
         currentState match {
           case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_CONNECTING | ClusterState.FEDERATION_ALONE =>
             return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
           case ClusterState.FEDERATION_DISASTER =>
-            // 灾难模式，这个时候，只有一个集群在工作，另外一个集群已经沦陷不可用
-            val limitOffset = queryLimitOffset(clientMetadata)
-            if (startOffset < limitOffset - 1) {
-              // 这种情况是，local consumer还没有与remote的已经消费的位点对其，因此需要返回control消息，让其追赶
-              val segment = segmentEntry.getValue
-              return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
-            } else {
-              // 这种情况属于常规情况，正常走后续逻辑，返回remote topic数据即可
-            }
+//            // 灾难模式，这个时候，只有一个集群在工作，另外一个集群已经沦陷不可用
+//            val limitOffset = queryLimitOffset(clientMetadata)
+//            if (startOffset < limitOffset - 1) {
+//              // 这种情况是，local consumer还没有与remote的已经消费的位点对其，因此需要返回control消息，让其追赶
+//              val segment = segmentEntry.getValue
+//              return segment.readEmptyRemoteTopic(startOffset, limitOffset, maxLength, minOneMessage)
+//            } else {
+//              // 这种情况属于常规情况，正常走后续逻辑，返回remote topic数据即可
+//            }
           case ClusterState.FEDERATION_STABLE =>
             val limitOffset = queryLimitOffset(clientMetadata)
             // 这种情况需要返回control消息
@@ -1753,14 +1757,6 @@ class Log(@volatile private var _dir: File,
             } else {
               // 如果本地cluster获取不到该远端topic的相关记录，那么统一返回empty
               return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
-//              // limitOffset == -1，这种情况有2种case
-//              if (!MM2OffsetMappingManager.isControllerSyncGroupOffset()) {
-//                // 1. remote cluster可能有该group的消费记录，但是controller还没来得及同步，
-//                //    这种case通常发生在broker刚刚启动的时候，持续的时间很短，直接返回empty
-//                return FetchDataInfo(maxOffsetMetadata, MemoryRecords.EMPTY)
-//              } else {
-//                // 2. remote cluster确实没有该group进行消费的记录，因此直接返回该remote topic的真实数据即可，因此让其走后续的逻辑
-//              }
             }
           case _ =>
         }
@@ -2765,6 +2761,10 @@ object Log {
     val producerStateManager = new ProducerStateManager(topicPartition, dir, maxProducerIdExpirationMs)
     new Log(dir, config, logStartOffset, recoveryPoint, scheduler, brokerTopicStats, time, maxProducerIdExpirationMs,
       producerIdExpirationCheckIntervalMs, topicPartition, producerStateManager, logDirFailureChannel, lastShutdownClean, keepPartitionMetadataFile)
+  }
+
+  def isRemoteTopic(topicName: String): Boolean = {
+    topicName.startsWith(KafkaConfig.FederationOriginRemoteClusterName)
   }
 
   /**

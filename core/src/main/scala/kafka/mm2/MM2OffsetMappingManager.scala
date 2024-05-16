@@ -260,6 +260,10 @@ object MM2OffsetMappingManager extends Logging {
     }
   }
 
+  def fetchAllGroupCheckpoints(group: String): ConcurrentHashMap[TopicPartition, Checkpoint] = {
+    offsetMappingMap.get(group)
+  }
+
 
   private def maybeUpdateCoordinatorEpoch(partitionId: Int,
                                           epochOpt: Option[Int]): Boolean = {

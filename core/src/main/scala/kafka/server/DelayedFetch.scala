@@ -17,8 +17,9 @@
 
 package kafka.server
 
-import java.util.concurrent.TimeUnit
+import kafka.log.Log
 
+import java.util.concurrent.TimeUnit
 import kafka.metrics.KafkaMetricsGroup
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.errors._
@@ -89,7 +90,8 @@ class DelayedFetch(delayMs: Long,
         val fetchOffset = fetchStatus.startOffsetMetadata
         val fetchLeaderEpoch = fetchStatus.fetchInfo.currentLeaderEpoch
         try {
-          if (fetchOffset != LogOffsetMetadata.UnknownOffsetMetadata) {
+          // 如果是远端topic的fetch请求，那么不进行重试/延迟处理
+          if (fetchOffset != LogOffsetMetadata.UnknownOffsetMetadata && !Log.isRemoteTopic(topicPartition.topic())) {
             val partition = replicaManager.getPartitionOrException(topicPartition)
             val offsetSnapshot = partition.fetchOffsetSnapshot(fetchLeaderEpoch, fetchMetadata.fetchOnlyLeader)
 

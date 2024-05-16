@@ -246,14 +246,18 @@ class KafkaApis(val requestChannel: RequestChannel,
   }
 
   private def handleFederationSyncOffset(request: RequestChannel.Request): Unit = {
-//    val syncOffsetRequest = request.body[FederationSyncOffsetRequest]
+    val syncOffsetRequest = request.body[FederationSyncOffsetRequest]
+    val epoch = syncOffsetRequest.controllerEpoch()
 
     var syncGroupResult: Int = 2
-    if (GroupMetadataManager.MM2SyncGroupOffset) {
+    if (GroupMetadataManager.MM2SyncGroupOffset && groupCoordinator.isSuccessCommitOffset(epoch)) {
       syncGroupResult = 1
     }
 
-    logger.info(s"handle federation SyncOffset, return to controller syncGroupResult $syncGroupResult")
+    logger.info(s"handle federation SyncOffset, epoch $epoch, " +
+      s"MM2SyncGroupOffset ${GroupMetadataManager.MM2SyncGroupOffset}, " +
+      s"isSuccessCommitOffset ${groupCoordinator.isSuccessCommitOffset(epoch)}," +
+      s"return to controller syncGroupResult $syncGroupResult")
 
     requestHelper.sendResponseMaybeThrottle(request, _ => {
       val data = new FederationSyncOffsetResponseData()
@@ -301,19 +305,24 @@ class KafkaApis(val requestChannel: RequestChannel,
 
   private def handleFederationClusterState(request: RequestChannel.Request): Unit = {
     val federationClusterStateRequest = request.body[FederationClusterStateRequest]
+    println(s"for test ::: receive handleFederationClusterState request ${federationClusterStateRequest}")
 
-    val clusterState = ClusterState.fromValue(federationClusterStateRequest.clusterState())
-    ClusterStateManager.changeClusterState(clusterState, federationClusterStateRequest.controllerEpoch(),
-      new ClusterStateChangeListener {
-        override def beforeStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
-          // 如果集群状态由其他状态变更为了CONNECTING，那么需要同步修改
-          if (newState == ClusterState.FEDERATION_CONNECTING) {
-            GroupMetadataManager.MM2SyncGroupOffset = false
-          }
+    val listener = new ClusterStateChangeListener {
+      override def beforeStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
+        // 如果集群状态由其他状态变更为了CONNECTING，那么需要同步修改
+        if (newState == ClusterState.FEDERATION_CONNECTING) {
+          GroupMetadataManager.MM2SyncGroupOffset = false
         }
-        override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {}
-    })
+      }
+      override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
+        if (newState == ClusterState.FEDERATION_CONNECTING || newState == ClusterState.FEDERATION_PREPARE_DISASTER) {
+          groupCoordinator.tryResetGroupsCommitOffset(federationClusterStateRequest.controllerEpoch())
+        }
+      }
+    }
 
+    val newState = ClusterState.fromValue(federationClusterStateRequest.clusterState())
+    ClusterStateManager.changeClusterState(newState, federationClusterStateRequest.controllerEpoch(), listener)
 
     requestHelper.sendResponseMaybeThrottle(request, _ => {
       val data = new FederationClusterStateResponseData()
@@ -1684,16 +1693,18 @@ class KafkaApis(val requestChannel: RequestChannel,
   }
 
   private def isRejectJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
-    val currState = ClusterStateManager.currentState()
-    if (currState == ClusterState.FEDERATION_INIT
-      || currState == ClusterState.FEDERATION_CONNECTING
-      || currState == ClusterState.FEDERATION_ALONE) {
-      if (!isFromMM2(joinGroupRequest)) {
-        logger.info(s"reject consumer join group, current cluster state is $currState, joinGroupRequest $joinGroupRequest")
-        return true
-      }
+    // 不论何时，均不能阻止MM2 join group
+    if (isFromMM2(joinGroupRequest)) {
+      return false
     }
-    false
+
+    val currState = ClusterStateManager.currentState()
+    if (currState == ClusterState.FEDERATION_STABLE || currState == ClusterState.FEDERATION_DISASTER) {
+      false
+    } else {
+      logger.info(s"reject consumer join group, current cluster state is $currState, joinGroupRequest $joinGroupRequest")
+      true
+    }
   }
 
   private def isFromMM2(joinGroupRequest: JoinGroupRequest): Boolean = {

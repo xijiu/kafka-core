@@ -16,14 +16,14 @@
  */
 package kafka.coordinator.group
 
-import java.util.Properties
+import java.util.{Optional, Properties}
 import java.util.concurrent.atomic.AtomicBoolean
-
 import kafka.common.OffsetAndMetadata
 import kafka.log.LogConfig
 import kafka.message.ProducerCompressionCodec
+import kafka.mm2.MM2OffsetMappingManager
 import kafka.server._
-import kafka.utils.Logging
+import kafka.utils.{KafkaScheduler, Logging}
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.internals.Topic
 import org.apache.kafka.common.message.JoinGroupResponseData.JoinGroupResponseMember
@@ -34,6 +34,7 @@ import org.apache.kafka.common.protocol.{ApiKeys, Errors}
 import org.apache.kafka.common.requests._
 import org.apache.kafka.common.utils.Time
 
+import java.util.concurrent.{ConcurrentHashMap, Semaphore}
 import scala.collection.{Map, Seq, Set, immutable, mutable}
 import scala.math.max
 
@@ -87,6 +88,11 @@ class GroupCoordinator(val brokerId: Int,
 
   private val isActive = new AtomicBoolean(false)
 
+  private val resetGroupsCommitOffsetScheduler = new KafkaScheduler(1, threadNamePrefix = "mm2-make-all-group-empty")
+  /** 用来标记makeGroupsToEmptyScheduler线程是否在运行 */
+  private val resetGroupsCommitOffsetRunningFlag = new ConcurrentHashMap[Int, AtomicBoolean]
+  private val resetGroupsCommitOffsetMap = new ConcurrentHashMap[Int, ConcurrentHashMap[GroupMetadata, GroupFederationSyncState]]
+
   def offsetsTopicConfigs: Properties = {
     val props = new Properties
     props.put(LogConfig.CleanupPolicyProp, LogConfig.Compact)
@@ -106,6 +112,7 @@ class GroupCoordinator(val brokerId: Int,
   def startup(retrieveGroupMetadataTopicPartitionCount: () => Int, enableMetadataExpiration: Boolean = true): Unit = {
     info("Starting up.")
     groupManager.startup(retrieveGroupMetadataTopicPartitionCount, enableMetadataExpiration)
+    resetGroupsCommitOffsetScheduler.startup()
     isActive.set(true)
     info("Startup complete.")
   }
@@ -120,7 +127,194 @@ class GroupCoordinator(val brokerId: Int,
     groupManager.shutdown()
     heartbeatPurgatory.shutdown()
     rebalancePurgatory.shutdown()
+    if (resetGroupsCommitOffsetScheduler.isStarted)
+      resetGroupsCommitOffsetScheduler.shutdown()
     info("Shutdown complete.")
+  }
+
+  def isSuccessCommitOffset(controllerEpoch: Int): Boolean = {
+    val isRunningFlag = resetGroupsCommitOffsetRunningFlag.get(controllerEpoch)
+    if (isRunningFlag != null) {
+      return !isRunningFlag.get()
+    }
+
+    true
+  }
+
+  def tryResetGroupsCommitOffset(controllerEpoch: Int): Unit = {
+    println(s"for test ::: tryResetGroupsCommitOffset controllerEpoch is $controllerEpoch")
+    val flag = resetGroupsCommitOffsetRunningFlag.get(controllerEpoch)
+    if (flag != null && flag.get()) {
+      return
+    }
+
+    resetGroupsCommitOffsetRunningFlag.keySet().removeIf(_ < controllerEpoch)
+    val flagSingle = resetGroupsCommitOffsetRunningFlag.computeIfAbsent(controllerEpoch, _ => new AtomicBoolean(false))
+    val lock = flagSingle.compareAndSet(false, true)
+    if (lock) {
+      println("for test ::: prepare join Scheduler")
+      resetGroupsCommitOffsetScheduler.schedule("resetGroupsCommitOffsetScheduler", () => resetGroupsCommitOffset(controllerEpoch))
+    }
+  }
+
+  /**
+   * 当前针对所有group重置offset的操作是否应该结束了
+   */
+  private def shouldOver(controllerEpoch: Int): Boolean = {
+    val currMap = resetGroupsCommitOffsetMap.get(controllerEpoch)
+    var overFlag: Boolean = true
+    if (currMap.isEmpty) {
+      overFlag = true
+    } else {
+      currMap.forEach((_, state) => {
+        if (overFlag && state != CommitOffsetReset) {
+          overFlag = false
+        }
+      })
+    }
+
+    println(s"for test ::: group coordinator shouldOver $overFlag, currMap $currMap")
+    overFlag
+  }
+
+  private def isMM2Group(groupMetadata: GroupMetadata): Boolean = {
+    val protocolTypeOpt = groupMetadata.protocolType
+    val group = groupMetadata.groupId
+    if (protocolTypeOpt != null && protocolTypeOpt.isDefined) {
+      if (protocolTypeOpt.get.equalsIgnoreCase("connect") && group.endsWith("mm2")) {
+        return true
+      }
+    }
+    false
+  }
+
+  private def resetGroupsCommitOffset(controllerEpoch: Int): Unit = {
+    println(s"for test ::: resetGroupsCommitOffset try to commit offset, controllerEpoch $controllerEpoch")
+    val currMap = new ConcurrentHashMap[GroupMetadata, GroupFederationSyncState]()
+    resetGroupsCommitOffsetMap.put(controllerEpoch, currMap)
+    groupManager.currentGroups.foreach(groupMetadata => {
+      if (groupMetadata.currentState != Dead && !isMM2Group(groupMetadata)) {
+        currMap.put(groupMetadata, Init)
+      }
+    })
+    println(s"for test ::: resetGroupsCommitOffset, currMap content $currMap")
+
+    var overFlag: Boolean = false
+    while (!overFlag) {
+      overFlag = shouldOver(controllerEpoch)
+      if (!overFlag) {
+        transResetGroupStateFlow(controllerEpoch)
+        println(s"for test ::: resetGroupsCommitOffset ing map $resetGroupsCommitOffsetMap")
+        Thread.sleep(500)
+      } else {
+        println("for test ::: resetGroupsCommitOffset succeed")
+      }
+    }
+
+    onCompleteCommitOffset(controllerEpoch)
+    println(s"for test ::: resetGroupsCommitOffset finished, controllerEpoch $controllerEpoch")
+  }
+
+
+  private def doGroupCommitOffset(groupMetadata: GroupMetadata): Boolean = {
+    var result = true
+    val semaphore = new Semaphore(0)
+
+    def sendResponseCallback(commitStatus: Map[TopicPartition, Errors]): Unit = {
+      for ((topicPartition, error) <- commitStatus) {
+        println(s"TopicPartition: $topicPartition, Error: $error")
+        if (error != Errors.NONE) {
+          result = false
+        }
+      }
+      semaphore.release()
+    }
+
+    val checkpointMap = MM2OffsetMappingManager.fetchAllGroupCheckpoints(groupMetadata.groupId)
+    if (checkpointMap != null) {
+      val offsetMetadata: mutable.Map[TopicPartition, OffsetAndMetadata] = mutable.Map()
+      checkpointMap.forEach((topicPartition, checkpoint) => {
+        val currOffset = groupMetadata.offset(topicPartition)
+        val remoteOffset = checkpoint.downstreamOffset()
+        val localOffset = if (currOffset != null && currOffset.isDefined) currOffset.get.offset else 0
+
+        if (remoteOffset > localOffset) {
+          val offsetAndMetadata = new OffsetAndMetadata(
+            remoteOffset,
+            Optional.empty[Integer],
+            OffsetAndMetadata.NoMetadata,
+            System.currentTimeMillis(),
+            None)
+          offsetMetadata += (topicPartition -> offsetAndMetadata)
+        }
+      })
+
+      groupManager.storeOffsets(groupMetadata, "federation_seek_offset", offsetMetadata.toMap, sendResponseCallback)
+    }
+    semaphore.acquire()
+    result
+  }
+
+  /**
+   * 重置位点的状态流转
+   */
+  private def transResetGroupStateFlow(controllerEpoch: Int): Unit = {
+
+    def transTo(groupMetadata: GroupMetadata, state: GroupFederationSyncState): Unit = {
+      val currMap = resetGroupsCommitOffsetMap.get(controllerEpoch)
+      println(s"for test ::: group FederationSyncState changed, from ${currMap.get(groupMetadata)} to $state")
+      currMap.replace(groupMetadata, state)
+    }
+
+    resetGroupsCommitOffsetMap.get(controllerEpoch).forEach((groupMetadata, state) => {
+      state match {
+        case Init =>
+          groupMetadata.currentState match {
+            case PreparingRebalance => transTo(groupMetadata, WaitOngoingStateFinish)
+            case Dead => transTo(groupMetadata, CommitOffsetReset)
+            case _ =>
+              tryPrepareRebalanceGroup(groupMetadata)
+              transTo(groupMetadata, WaitToEmpty)
+          }
+        case WaitOngoingStateFinish =>
+          groupMetadata.currentState match {
+            case PreparingRebalance =>
+            case Empty =>
+            case Stable | CompletingRebalance =>
+              tryPrepareRebalanceGroup(groupMetadata)
+              transTo(groupMetadata, WaitToEmpty)
+            case Dead => transTo(groupMetadata, CommitOffsetReset)
+          }
+        case WaitToEmpty =>
+          groupMetadata.currentState match {
+            case Empty =>
+              if (doGroupCommitOffset(groupMetadata)) {
+                transTo(groupMetadata, CommitOffsetReset)
+              }
+            case PreparingRebalance => transTo(groupMetadata, WaitOngoingStateFinish)
+            case Stable | CompletingRebalance =>
+              tryPrepareRebalanceGroup(groupMetadata)
+            case Dead => transTo(groupMetadata, CommitOffsetReset)
+          }
+        case CommitOffsetReset =>
+      }
+    })
+  }
+
+  private def onCompleteCommitOffset(controllerEpoch: Int): Unit = {
+    resetGroupsCommitOffsetMap.get(controllerEpoch).clear()
+    val result = resetGroupsCommitOffsetRunningFlag.get(controllerEpoch)
+    if (result != null) {
+      result.set(false)
+    }
+  }
+
+  private def tryPrepareRebalanceGroup(groupMetadata: GroupMetadata): Unit = {
+    val state = groupMetadata.currentState
+    if (state == Dead || state == Empty || state == PreparingRebalance) {
+      return
+    }
+    maybePrepareRebalance(groupMetadata, "federation cluster prepare change state, from CONNECTING to STABLE")
   }
 
   /**
@@ -1417,6 +1611,8 @@ object GroupCoordinator {
     GroupCoordinator(config, replicaManager, heartbeatPurgatory, rebalancePurgatory, time, metrics)
   }
 
+  var singleGroupCoordinator: GroupCoordinator = null
+
   private[group] def offsetConfig(config: KafkaConfig) = OffsetConfig(
     maxMetadataSize = config.offsetMetadataMaxSize,
     loadBufferSize = config.offsetsLoadBufferSize,
@@ -1463,6 +1659,18 @@ object GroupCoordinator {
       memberResponses = memberResponses)
   }
 }
+
+
+sealed trait GroupFederationSyncState
+/** 初始化状态 */
+case object Init extends GroupFederationSyncState
+/** 等待现有的group状态自动完成，需要等待的状态有prepareingRebalance及sync */
+case object WaitOngoingStateFinish extends GroupFederationSyncState
+/** 已经启动federation sync操作，等待group状态变为empty */
+case object WaitToEmpty extends GroupFederationSyncState
+/** group操作完成 */
+case object CommitOffsetReset extends GroupFederationSyncState
+
 
 case class GroupConfig(groupMinSessionTimeoutMs: Int,
                        groupMaxSessionTimeoutMs: Int,
