@@ -17,6 +17,8 @@
 package org.apache.kafka.connect.mirror;
 
 import java.util.Map.Entry;
+
+import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.connect.connector.Task;
 import org.apache.kafka.connect.source.SourceConnector;
 import org.apache.kafka.common.config.ConfigDef;
@@ -390,7 +392,11 @@ public class MirrorSourceConnector extends SourceConnector {
 
     private Set<String> listTopics(AdminClient adminClient)
             throws InterruptedException, ExecutionException {
-        return adminClient.listTopics().names().get();
+        Set<String> topicSet = adminClient.listTopics().names().get();
+        System.out.println("for test ::: topicSet is " + topicSet);
+        Set<String> newSet = new HashSet<>(topicSet);
+        newSet.add(Topic.GROUP_METADATA_TOPIC_NAME);
+        return newSet;
     }
 
     private Collection<AclBinding> listTopicAclBindings()
@@ -474,6 +480,9 @@ public class MirrorSourceConnector extends SourceConnector {
     }
 
     boolean shouldReplicateTopic(String topic) {
+        if (topic.equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
+            return true;
+        }
         return (topicFilter.shouldReplicateTopic(topic))
                 && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
 //        return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))

@@ -16,15 +16,16 @@
  */
 package kafka.coordinator.group
 
-import java.util.{Optional, Properties}
-import java.util.concurrent.atomic.AtomicBoolean
 import kafka.common.OffsetAndMetadata
 import kafka.log.LogConfig
 import kafka.message.ProducerCompressionCodec
-import kafka.mm2.MM2OffsetMappingManager
+import kafka.mm2.{MM2OffsetMappingManager, MM2RebalanceManager}
 import kafka.server._
 import kafka.utils.{KafkaScheduler, Logging}
+import kafka.zk.KafkaZkClient
+import org.apache.kafka.clients.consumer.internals.ConsumerProtocol
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.header.Header
 import org.apache.kafka.common.internals.Topic
 import org.apache.kafka.common.message.JoinGroupResponseData.JoinGroupResponseMember
 import org.apache.kafka.common.message.LeaveGroupRequestData.MemberIdentity
@@ -34,7 +35,10 @@ import org.apache.kafka.common.protocol.{ApiKeys, Errors}
 import org.apache.kafka.common.requests._
 import org.apache.kafka.common.utils.Time
 
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.{ConcurrentHashMap, Semaphore}
+import java.util.{Optional, Properties}
 import scala.collection.{Map, Seq, Set, immutable, mutable}
 import scala.math.max
 
@@ -57,7 +61,8 @@ class GroupCoordinator(val brokerId: Int,
                        val heartbeatPurgatory: DelayedOperationPurgatory[DelayedHeartbeat],
                        val rebalancePurgatory: DelayedOperationPurgatory[DelayedRebalance],
                        time: Time,
-                       metrics: Metrics) extends Logging {
+                       metrics: Metrics,
+                       zkClient: KafkaZkClient = null) extends Logging {
   import GroupCoordinator._
 
   type JoinCallback = JoinGroupResult => Unit
@@ -1401,6 +1406,9 @@ class GroupCoordinator(val brokerId: Int,
           new DelayedJoin(this, group, group.rebalanceTimeoutMs),
           Seq(GroupJoinKey(group.groupId)))
       } else {
+        // 此处执行group状态的轮转，均是炼狱延迟回调的结果，分2种情况：
+        // 1. coordinator触发了rebalance操作，等待所有consumer响应，全部响应完毕后，group状态变为empty
+        // 2. join group操作，也是在某个时间窗口内等待consumer加入，时间窗口结束后，状态将变为completing，然后sync同步方案
         group.initNextGeneration()
         if (group.is(Empty)) {
           info(s"Group ${group.groupId} with generation ${group.generationId} is now empty " +
@@ -1417,6 +1425,8 @@ class GroupCoordinator(val brokerId: Int,
         } else {
           info(s"Stabilized group ${group.groupId} generation ${group.generationId} " +
             s"(${Topic.GROUP_METADATA_TOPIC_NAME}-${partitionFor(group.groupId)}) with ${group.size} members")
+
+          sendRebalanceInfoToRemoteCluster(group)
 
           // trigger the awaiting join group response callback for all the members after rebalancing
           for (member <- group.allMemberMetadata) {
@@ -1444,6 +1454,62 @@ class GroupCoordinator(val brokerId: Int,
         }
       }
     }
+  }
+
+  private def sendRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Unit = {
+    // mm2的协议是connect， 而客户端连接过来的协议是consumer
+    if (groupMetadata.protocolType.get.equals("connect")) {
+      return
+    }
+    val headers: Array[Header] = Array(new Header {
+      override def key(): String = MM2RebalanceManager.rebalanceRequestKey
+
+      override def value(): Array[Byte] = {
+        // 使用 ByteBuffer 将 Long 转换为字节数组
+        val byteBuffer: ByteBuffer = ByteBuffer.allocate(java.lang.Long.BYTES)
+        byteBuffer.putLong(System.currentTimeMillis())
+        byteBuffer.array()
+      }
+    })
+
+    groupMetadata.allMemberMetadata.foreach(member => {
+      val buffer = ByteBuffer.wrap(member.metadata("range"))
+      ConsumerProtocol.deserializeVersion(buffer)
+      val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
+      println(s"for test ::: sendRebalanceInfoToRemoteCluster clientId ${member.clientId}, topics $topics")
+    })
+
+    val groupAssignment: Map[String, Array[Byte]] = groupMetadata.allMemberMetadata.map(member => member.memberId -> member.assignment).toMap
+    groupManager.storeGroup(groupMetadata, groupAssignment, error => {
+      if (error != Errors.NONE) {
+        // we failed to write the empty group metadata. If the broker fails before another rebalance,
+        // the previous generation written to the log will become active again (and most likely timeout).
+        // This should be safe since there are no active members in an empty generation, so we just warn.
+        warn(s"add msg header, Failed to write empty metadata for group ${groupMetadata.groupId}: ${error.message}")
+      }
+    }, headers)
+
+
+
+//    val topic = MM2RebalanceManager.getLocalRebalanceTopicName
+//    val partitonInfo = groupManager.replicaManager.metadataCache.getPartitionInfo(topic, 0).get
+//
+//    partitonInfo.leader()
+//
+//    val joinResult = JoinGroupResult(
+//      members = group.currentMemberMetadata,
+//      memberId = member.memberId,
+//      generationId = group.generationId,
+//      protocolType = group.protocolType,
+//      protocolName = group.protocolName,
+//      leaderId = group.leaderOrNull,
+//      error = Errors.NONE)
+//
+//    RebalanceMemberInfo
+//
+//    zkClient.setOrCreateConsumerOffset()
+
+
   }
 
   private def removePendingSyncMember(
@@ -1605,10 +1671,11 @@ object GroupCoordinator {
   def apply(config: KafkaConfig,
             replicaManager: ReplicaManager,
             time: Time,
-            metrics: Metrics): GroupCoordinator = {
+            metrics: Metrics,
+            zkClient: KafkaZkClient = null): GroupCoordinator = {
     val heartbeatPurgatory = DelayedOperationPurgatory[DelayedHeartbeat]("Heartbeat", config.brokerId)
     val rebalancePurgatory = DelayedOperationPurgatory[DelayedRebalance]("Rebalance", config.brokerId)
-    GroupCoordinator(config, replicaManager, heartbeatPurgatory, rebalancePurgatory, time, metrics)
+    GroupCoordinator(config, replicaManager, heartbeatPurgatory, rebalancePurgatory, time, metrics, zkClient)
   }
 
   var singleGroupCoordinator: GroupCoordinator = null
@@ -1631,7 +1698,8 @@ object GroupCoordinator {
             heartbeatPurgatory: DelayedOperationPurgatory[DelayedHeartbeat],
             rebalancePurgatory: DelayedOperationPurgatory[DelayedRebalance],
             time: Time,
-            metrics: Metrics): GroupCoordinator = {
+            metrics: Metrics,
+            zkClient: KafkaZkClient): GroupCoordinator = {
     val offsetConfig = this.offsetConfig(config)
     val groupConfig = GroupConfig(groupMinSessionTimeoutMs = config.groupMinSessionTimeoutMs,
       groupMaxSessionTimeoutMs = config.groupMaxSessionTimeoutMs,
@@ -1641,7 +1709,7 @@ object GroupCoordinator {
     val groupMetadataManager = new GroupMetadataManager(config.brokerId, config.interBrokerProtocolVersion,
       offsetConfig, replicaManager, time, metrics)
     new GroupCoordinator(config.brokerId, groupConfig, offsetConfig, groupMetadataManager, heartbeatPurgatory,
-      rebalancePurgatory, time, metrics)
+      rebalancePurgatory, time, metrics, zkClient)
   }
 
   private def memberLeaveError(memberIdentity: MemberIdentity,
@@ -1684,6 +1752,17 @@ case class JoinGroupResult(members: List[JoinGroupResponseMember],
                            protocolName: Option[String],
                            leaderId: String,
                            error: Errors)
+
+case class RebalanceMemberInfo(members: List[JoinGroupResponseMember],
+                               generationId: Int,
+                               protocolType: Option[String],
+                               protocolName: Option[String])
+
+object RebalanceMemberInfo {
+//  def encode(entity: RebalanceMemberInfo): Array[Byte] = {
+//
+//  }
+}
 
 object JoinGroupResult {
   def apply(memberId: String, error: Errors): JoinGroupResult = {

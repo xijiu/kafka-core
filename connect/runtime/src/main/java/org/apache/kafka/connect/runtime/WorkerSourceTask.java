@@ -23,6 +23,7 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.common.metrics.Sensor;
 import org.apache.kafka.common.metrics.stats.Avg;
 import org.apache.kafka.common.metrics.stats.CumulativeSum;
@@ -48,7 +49,6 @@ import org.apache.kafka.connect.storage.OffsetStorageWriter;
 import org.apache.kafka.connect.storage.StatusBackingStore;
 import org.apache.kafka.connect.util.ConnectUtils;
 import org.apache.kafka.connect.util.ConnectorTaskId;
-import org.apache.kafka.connect.util.RetryUtil;
 import org.apache.kafka.connect.util.TopicAdmin;
 import org.apache.kafka.connect.util.TopicCreation;
 import org.apache.kafka.connect.util.TopicCreationGroup;
@@ -326,7 +326,13 @@ class WorkerSourceTask extends WorkerTask {
             return null;
         }
 
-        return new ProducerRecord<>(record.topic(), record.kafkaPartition(),
+        String topic = record.topic();
+
+        if (topic.endsWith(Topic.GROUP_METADATA_TOPIC_NAME)) {
+            topic = Topic.GROUP_METADATA_TOPIC_NAME;
+        }
+
+        return new ProducerRecord<>(topic, record.kafkaPartition(),
                 ConnectUtils.checkAndConvertTimestamp(record.timestamp()), key, value, headers);
     }
 
@@ -372,26 +378,27 @@ class WorkerSourceTask extends WorkerTask {
                 maybeCreateTopic(record.topic());
                 final String topic = producerRecord.topic();
 
-                producer.send(
-                    producerRecord,
-                    (recordMetadata, e) -> {
-                        if (e != null) {
-                            log.error("{} failed to send record to {}: ", WorkerSourceTask.this, topic, e);
-                            log.debug("{} Failed record: {}", WorkerSourceTask.this, preTransformRecord);
-                            producerSendException.compareAndSet(null, e);
-                        } else {
-                            recordSent(producerRecord);
-                            counter.completeRecord();
-                            log.trace("{} Wrote record successfully: topic {} partition {} offset {}",
-                                    WorkerSourceTask.this,
-                                    recordMetadata.topic(), recordMetadata.partition(),
-                                    recordMetadata.offset());
-                            commitTaskRecord(preTransformRecord, recordMetadata);
-                            if (isTopicTrackingEnabled) {
-                                recordActiveTopic(producerRecord.topic());
-                            }
-                        }
-                    });
+                if (isNoHeaderConsumerOffsetRecord(producerRecord)) {
+                    sendRecordSucceed(producerRecord, counter, preTransformRecord, null);
+                } else {
+                    producer.send(
+                            producerRecord,
+                            (recordMetadata, e) -> {
+                                // 如果是__consumer_offset的，那么直接忽略错误
+                                if (producerRecord.topic().equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
+                                    logConsumerOffsetDetail(producerRecord);
+                                    e = null;
+                                }
+                                if (e != null) {
+                                    log.error("{} failed to send record to {}: ", WorkerSourceTask.this, topic, e);
+                                    log.debug("{} Failed record: {}", WorkerSourceTask.this, preTransformRecord);
+                                    producerSendException.compareAndSet(null, e);
+                                } else {
+                                    sendRecordSucceed(producerRecord, counter, preTransformRecord, recordMetadata);
+                                }
+                            });
+                }
+
                 lastSendFailed = false;
             } catch (RetriableException | org.apache.kafka.common.errors.RetriableException e) {
                 log.warn("{} Failed to send record to topic '{}' and partition '{}'. Backing off before retrying: ",
@@ -414,9 +421,42 @@ class WorkerSourceTask extends WorkerTask {
         return true;
     }
 
+    private void logConsumerOffsetDetail(ProducerRecord<byte[], byte[]> producerRecord) {
+        producerRecord.key();
+        producerRecord.value();
+        log.info("send header __consumer_offset record");
+    }
+
+    private boolean isNoHeaderConsumerOffsetRecord(ProducerRecord<byte[], byte[]> record) {
+        if (record.topic().equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
+            org.apache.kafka.common.header.Headers headers = record.headers();
+            return headers == null || headers.toArray() == null || headers.toArray().length == 0;
+        }
+        return false;
+    }
+
+    private void sendRecordSucceed(ProducerRecord<byte[], byte[]> producerRecord, SourceRecordWriteCounter counter,
+                                   SourceRecord preTransformRecord, RecordMetadata recordMetadata) {
+        recordSent(producerRecord);
+        counter.completeRecord();
+        if (recordMetadata != null) {
+            log.trace("{} Wrote record successfully: topic {} partition {} offset {}",
+                    WorkerSourceTask.this,
+                    recordMetadata.topic(), recordMetadata.partition(),
+                    recordMetadata.offset());
+        }
+        commitTaskRecord(preTransformRecord, recordMetadata);
+        if (isTopicTrackingEnabled) {
+            recordActiveTopic(producerRecord.topic());
+        }
+    }
+
     // Due to transformations that may change the destination topic of a record (such as
     // RegexRouter) topic creation can not be batched for multiple topics
     private void maybeCreateTopic(String topic) {
+        if (topic != null && topic.contains(Topic.GROUP_METADATA_TOPIC_NAME)) {
+            return;
+        }
         if (!topicCreation.isTopicCreationRequired(topic)) {
             log.trace("Topic creation by the connector is disabled or the topic {} was previously created." +
                 "If auto.create.topics.enable is enabled on the broker, " +

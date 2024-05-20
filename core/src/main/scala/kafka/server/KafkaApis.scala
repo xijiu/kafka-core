@@ -678,6 +678,12 @@ class KafkaApis(val requestChannel: RequestChannel,
     val produceRequest = request.body[ProduceRequest]
     val requestSize = request.sizeInBytes
 
+    produceRequest.data.topicData.forEach(topic => {
+      if (topic.name().equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
+        println(s"for test ::: do invoked handleProduceRequest ${Topic.GROUP_METADATA_TOPIC_NAME}")
+      }
+    })
+
     if (RequestUtils.hasTransactionalRecords(produceRequest)) {
       val isAuthorizedTransactional = produceRequest.transactionalId != null &&
         authHelper.authorize(request.context, WRITE, TRANSACTIONAL_ID, produceRequest.transactionalId)

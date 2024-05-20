@@ -84,6 +84,7 @@ private[group] class MemberMetadata(var memberId: String,
    * Get metadata corresponding to the provided protocol.
    */
   def metadata(protocol: String): Array[Byte] = {
+//    println(s"for test ::: metadata supportedProtocols $supportedProtocols")
     supportedProtocols.find(_._1 == protocol) match {
       case Some((_, metadata)) => metadata
       case None =>
