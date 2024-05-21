@@ -1651,7 +1651,7 @@ class KafkaApis(val requestChannel: RequestChannel,
             .setMembers(joinResult.members.asJava)
         )
 
-        trace("Sending join group response %s for correlation id %d to client %s."
+        info("for test ::: Sending join group response %s for correlation id %d to client %s."
           .format(responseBody, request.header.correlationId, request.header.clientId))
         responseBody
       }
@@ -1667,7 +1667,7 @@ class KafkaApis(val requestChannel: RequestChannel,
       sendResponseCallback(JoinGroupResult(JoinGroupRequest.UNKNOWN_MEMBER_ID, Errors.GROUP_AUTHORIZATION_FAILED))
     } else {
       // 处于初始化、正常建联状态的集群，是不接收新的consumer接入的。MM2除外
-      if (isRejectJoinGroupRequest(joinGroupRequest)) {
+      if (!isAllowJoinGroupRequest(joinGroupRequest)) {
         Thread.sleep(500)
         sendResponseCallback(JoinGroupResult(JoinGroupRequest.UNKNOWN_MEMBER_ID, Errors.REBALANCE_IN_PROGRESS))
         return
@@ -1698,18 +1698,18 @@ class KafkaApis(val requestChannel: RequestChannel,
     }
   }
 
-  private def isRejectJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
+  private def isAllowJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
     // 不论何时，均不能阻止MM2 join group
     if (isFromMM2(joinGroupRequest)) {
-      return false
+      return true
     }
 
     val currState = ClusterStateManager.currentState()
     if (currState == ClusterState.FEDERATION_STABLE || currState == ClusterState.FEDERATION_DISASTER) {
-      false
+      true
     } else {
       logger.info(s"reject consumer join group, current cluster state is $currState, joinGroupRequest $joinGroupRequest")
-      true
+      false
     }
   }
 

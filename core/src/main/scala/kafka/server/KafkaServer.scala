@@ -29,7 +29,7 @@ import kafka.coordinator.group.GroupCoordinator
 import kafka.coordinator.transaction.{ProducerIdManager, TransactionCoordinator}
 import kafka.log.LogManager
 import kafka.metrics.{KafkaMetricsReporter, KafkaYammerMetrics}
-import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager}
+import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager, MM2RebalanceManager}
 import kafka.network.SocketServer
 import kafka.security.CredentialProvider
 import kafka.server.metadata.ZkConfigRepository
@@ -331,7 +331,7 @@ class KafkaServer(
 
         /* start group coordinator */
         // Hardcode Time.SYSTEM for now as some Streams tests fail otherwise, it would be good to fix the underlying issue
-        groupCoordinator = GroupCoordinator(config, replicaManager, Time.SYSTEM, metrics, zkClient)
+        groupCoordinator = GroupCoordinator(config, replicaManager, Time.SYSTEM, metrics, zkClient, metadataCache)
         groupCoordinator.startup(() => zkClient.getTopicPartitionCount(Topic.GROUP_METADATA_TOPIC_NAME).getOrElse(config.offsetsTopicPartitions))
         GroupCoordinator.singleGroupCoordinator = groupCoordinator
 
@@ -345,6 +345,8 @@ class KafkaServer(
         // MM2OffsetMappingManager是静态单例模式，因此只需要在刚开始的时候初始化一下即可
         MM2OffsetMappingManager.initialize(config, replicaManager, Time.SYSTEM)
         MM2OffsetMappingManager.startup()
+        // 启动rebalance相关服务
+        MM2RebalanceManager.startup()
 
         /* start auto topic creation manager */
         this.autoTopicCreationManager = AutoTopicCreationManager(

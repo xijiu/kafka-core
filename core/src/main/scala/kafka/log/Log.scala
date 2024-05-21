@@ -1733,7 +1733,7 @@ class Log(@volatile private var _dir: File,
 //      if (topicPartition.topic().contains("topic21")) {
 //        println(s"for test ::: isRemoteTopic ${judgeRemoteTopic(topicPartition.topic())} isFromConsumer(isolation) ${isFromConsumer(isolation)}, topicPartition.topic() is ${topicPartition.topic()}")
 //      }
-      if (Log.isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
+      if (1 != 1 && Log.isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
         val currentState = ClusterStateManager.currentState()
         currentState match {
           case ClusterState.FEDERATION_INIT | ClusterState.FEDERATION_CONNECTING | ClusterState.FEDERATION_ALONE =>

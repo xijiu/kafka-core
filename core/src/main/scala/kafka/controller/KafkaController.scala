@@ -294,7 +294,7 @@ class KafkaController(val config: KafkaConfig,
       federationHeartbeatScheduler.startup()
       federationHeartbeatScheduler.schedule(name = "federation-heartbeat",
         fun = () => federationHeartbeatManager.collectAndMarkClusterState(controllerContext.partitionsLeadershipInfo),
-        period = 10,
+        period = 3,
         unit = TimeUnit.SECONDS)
 
       info("starting the federation group offset scheduler")
@@ -302,8 +302,8 @@ class KafkaController(val config: KafkaConfig,
       federationGroupOffsetScheduler.schedule(name = "federation-group-offset",
         fun = () => federationGroupOffsetManager.collectAndMarkClusterState(
           controllerContext.partitionsLeadershipInfo),
-        period = 10,
-        unit = TimeUnit.SECONDS)
+        period = 1,
+        unit = TimeUnit.MINUTES)
     }
   }
 

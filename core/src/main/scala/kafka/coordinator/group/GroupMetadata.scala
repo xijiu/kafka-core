@@ -31,7 +31,7 @@ import org.apache.kafka.common.protocol.types.SchemaException
 import org.apache.kafka.common.utils.Time
 
 import java.util.concurrent.ConcurrentHashMap
-import scala.collection.{Seq, immutable, mutable}
+import scala.collection.{Map, Seq, immutable, mutable}
 import scala.jdk.CollectionConverters._
 
 private[group] sealed trait GroupState {
@@ -227,6 +227,8 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   private var receivedTransactionalOffsetCommits = false
   private var receivedConsumerOffsetCommits = false
   private val pendingSyncMembers = new mutable.HashSet[String]
+  private var federationRebalanceKey: String = null
+  private var federationGroupAssignment: Map[String, Array[Byte]] = null
 
   // When protocolType == `consumer`, a set of subscribed topics is maintained. The set is
   // computed when a new generation is created or when the group is restored from the log.
@@ -247,6 +249,21 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   def currentStateTimestampOrDefault: Long = currentStateTimestamp.getOrElse(-1)
 
   def isConsumerGroup: Boolean = protocolType.contains(ConsumerProtocol.PROTOCOL_TYPE)
+  def setFederationRebalanceKey(federationRebalanceKey: String): Unit = {
+    this.federationRebalanceKey = federationRebalanceKey
+  }
+
+  def getFederationRebalanceKey(): String = {
+    federationRebalanceKey
+  }
+
+  def getFederationGroupAssignment(): Map[String, Array[Byte]] = {
+    federationGroupAssignment
+  }
+
+  def setFederationGroupAssignment(assign: Map[String, Array[Byte]]): Unit = {
+    federationGroupAssignment = assign
+  }
 
   def add(member: MemberMetadata, callback: JoinCallback = null): Unit = {
     if (members.isEmpty)
