@@ -1486,6 +1486,9 @@ class GroupCoordinator(val brokerId: Int,
   }
 
   private def operateFederationRebalance(groupMetadata: GroupMetadata): Unit = {
+    if (1 == 1) {
+      return
+    }
     // mm2的协议是connect， 而客户端连接过来的协议是consumer
     if (groupMetadata.protocolType.get.equals("connect")) {
       return

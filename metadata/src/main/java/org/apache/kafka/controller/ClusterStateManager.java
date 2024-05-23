@@ -87,6 +87,9 @@ public class ClusterStateManager {
         }
         controllerEpoch = newControllerEpoch;
         if (targetClusterState == currentClusterState) {
+            if (changeListener != null) {
+                changeListener.afterStateChangeForceExecute(targetClusterState, targetClusterState);
+            }
             return false;
         }
         Set<ClusterState> nextClusterStates = NEXT_STATE_MAP.get(currentClusterState);
@@ -96,12 +99,10 @@ public class ClusterStateManager {
                 changeListener.beforeStateChange(oldClusterState, targetClusterState);
             }
             currentClusterState = targetClusterState;
-            System.out.println("for test ::: ccccccc, what happend 1 " + targetClusterState);
             if (changeListener != null) {
-                System.out.println("for test ::: ccccccc, what happend 2 " + targetClusterState);
                 changeListener.afterStateChange(oldClusterState, targetClusterState);
+                changeListener.afterStateChangeForceExecute(targetClusterState, targetClusterState);
             }
-            System.out.println("for test ::: ccccccc, what happend 3 " + targetClusterState);
             long now = System.currentTimeMillis();
             long cost = now - lastStateChangeTime;
             lastStateChangeTime = now;
@@ -121,6 +122,7 @@ public class ClusterStateManager {
     public interface ClusterStateChangeListener {
         default void beforeStateChange(ClusterState oldState, ClusterState newState) {}
         void afterStateChange(ClusterState oldState, ClusterState newState);
+        default void afterStateChangeForceExecute(ClusterState oldState, ClusterState newState) {}
     }
 
 }

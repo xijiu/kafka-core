@@ -39,6 +39,7 @@ import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
 import org.apache.kafka.common.PartitionInfo;
+import org.apache.kafka.common.ResetMetadataHandler;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.errors.ApiException;
@@ -259,6 +260,7 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
     private final ProducerInterceptors<K, V> interceptors;
     private final ApiVersions apiVersions;
     private final TransactionManager transactionManager;
+    private final ResetMetadataHandler resetMetadataHandler;
 
     /**
      * A producer is instantiated by providing a set of key-value pairs as configuration. Valid configuration strings
@@ -432,6 +434,7 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
             this.ioThread.start();
             config.logUnused();
             AppInfoParser.registerAppInfo(JMX_PREFIX, clientId, metrics, time.milliseconds());
+            this.resetMetadataHandler = new ResetMetadataHandler(this.metadata, config, logContext);
             log.debug("Kafka producer started");
         } catch (Throwable t) {
             // call close methods if internal objects are already constructed this is to prevent resource leak. see KAFKA-2121
@@ -466,7 +469,8 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
                 true,
                 apiVersions,
                 throttleTimeSensor,
-                logContext);
+                logContext,
+                resetMetadataHandler);
         short acks = configureAcks(producerConfig, log);
         return new Sender(logContext,
                 client,
@@ -481,7 +485,8 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
                 requestTimeoutMs,
                 producerConfig.getLong(ProducerConfig.RETRY_BACKOFF_MS_CONFIG),
                 this.transactionManager,
-                apiVersions);
+                apiVersions,
+                resetMetadataHandler);
     }
 
     private static int lingerMs(ProducerConfig config) {
@@ -896,6 +901,7 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
      * Implementation of asynchronously send a record to a topic.
      */
     private Future<RecordMetadata> doSend(ProducerRecord<K, V> record, Callback callback) {
+        maybeWaitMetadataUpdate();
         TopicPartition tp = null;
         try {
             throwIfProducerClosed();
@@ -996,6 +1002,10 @@ public class KafkaProducer<K, V> implements Producer<K, V> {
             this.interceptors.onSendError(record, tp, e);
             throw e;
         }
+    }
+
+    private void maybeWaitMetadataUpdate() {
+        resetMetadataHandler.waitMetadataUpdate();
     }
 
     private void setReadOnly(Headers headers) {

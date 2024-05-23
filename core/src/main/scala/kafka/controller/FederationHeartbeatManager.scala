@@ -108,11 +108,15 @@ class FederationHeartbeatManager(config: KafkaConfig,
     if (controllerClusterState != ClusterState.FEDERATION_CONNECTING) {
       return
     }
-    if (isMM2SyncOffsetOver) {
-      changeClusterState(ClusterState.FEDERATION_STABLE)
-    } else {
-      brokerRequestBatch.querySyncOffsetStateRequests(controllerContext.epoch, this)
-    }
+
+    changeClusterState(ClusterState.FEDERATION_STABLE)
+
+    // 下面的逻辑应该是用不到了
+//    if (isMM2SyncOffsetOver) {
+//      changeClusterState(ClusterState.FEDERATION_STABLE)
+//    } else {
+//      brokerRequestBatch.querySyncOffsetStateRequests(controllerContext.epoch, this)
+//    }
   }
 
   def markMM2SyncOffsetOver(): Unit = {
