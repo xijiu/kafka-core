@@ -23,12 +23,21 @@ public class ResetMetadataHandler {
     private final ProducerMetadata metadata;
     private volatile boolean prepareResetMetadata = false;
     private final ProducerConfig config;
+    private final boolean enable;
 
 
     public ResetMetadataHandler(ProducerMetadata metadata, ProducerConfig config, LogContext logContext) {
         this.metadata = metadata;
         this.config = config;
+        this.enable = true;
         log = logContext.logger(ResetMetadataHandler.class);
+    }
+
+    public ResetMetadataHandler() {
+        this.metadata = null;
+        this.config = null;
+        this.enable = false;
+        log = null;
     }
 
     public void waitMetadataUpdate() {
@@ -47,6 +56,9 @@ public class ResetMetadataHandler {
      * @param nodeId        node
      */
     public void markNodeDisconnection(String nodeId) {
+        if (!enable) {
+            return;
+        }
         disconnectNodes.add(nodeId);
         int totalNodeNum = metadata.fetch().nodes().size();
         if (totalNodeNum == disconnectNodes.size()) {
@@ -54,6 +66,7 @@ public class ResetMetadataHandler {
                 allNodesDisconnectStartTime = System.currentTimeMillis();
             }
         }
+        System.out.println("for test ::: markNodeDisconnection, nodeId " + nodeId);
         log.info("node {} marked disconnect, all disconnect nodes are {}", nodeId, disconnectNodes);
     }
 
@@ -63,8 +76,12 @@ public class ResetMetadataHandler {
      * @param nodeId    node
      */
     public void markNodeConnection(String nodeId) {
+        if (!enable) {
+            return;
+        }
         allNodesDisconnectStartTime = -1;
         disconnectNodes.remove(nodeId);
+        System.out.println("for test ::: markNodeConnection, nodeId " + nodeId);
         log.info("node {} marked connect, all disconnect nodes are {}", nodeId, disconnectNodes);
     }
 
@@ -72,19 +89,36 @@ public class ResetMetadataHandler {
      * 可能需要重置元数据
      */
     public void maybeResetMetadata() {
+        if (!enable) {
+            return;
+        }
+
         int totalNodeNum = metadata.fetch().nodes().size();
+//        System.out.println("for test ::: maybeResetMetadata !!! totalNodeNum " + totalNodeNum + ", disconnectNodes.size " + disconnectNodes.size());
         if (totalNodeNum == disconnectNodes.size()) {
             doResetMetadata();
+            disconnectNodes.clear();
             allNodesDisconnectStartTime = -1;
         }
     }
 
     private void doResetMetadata() {
+        List<Node> nodes = metadata.fetch().nodes();
         List<InetSocketAddress> addresses = ClientUtils.parseAndValidateAddresses(
                 config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG),
                 config.getString(ProducerConfig.CLIENT_DNS_LOOKUP_CONFIG));
         metadata.bootstrap(addresses);
-        log.info("reset bootstrap metadata, endpoint: {}", ProducerConfig.BOOTSTRAP_SERVERS_CONFIG);
+
+        StringBuilder oldNodeAndPort = new StringBuilder();
+        for (Node node : nodes) {
+            oldNodeAndPort.append(node.host()).append(":").append(node.port()).append(",");
+        }
+        if (oldNodeAndPort.length() > 0) {
+            oldNodeAndPort.deleteCharAt(oldNodeAndPort.length() - 1);
+        }
+        System.out.println(String.format("reset bootstrap metadata, old cluster endpoints: %s, new cluster endpoints %s", oldNodeAndPort, config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG)));
+        log.info("reset bootstrap metadata, old cluster endpoints: {}, new cluster endpoints {}",
+                oldNodeAndPort, config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
     }
 
 }

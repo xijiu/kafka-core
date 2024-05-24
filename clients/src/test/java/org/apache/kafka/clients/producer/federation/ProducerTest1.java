@@ -24,7 +24,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9093", "topic66");
+        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092,127.0.0.1:9093", "topic6");
         performanceTest.produce();
     }
 

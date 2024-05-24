@@ -375,7 +375,7 @@ public class NetworkClient implements KafkaClient {
         this.log = logContext.logger(NetworkClient.class);
         this.clientDnsLookup = clientDnsLookup;
         this.state = new AtomicReference<>(State.ACTIVE);
-        this.resetMetadataHandler = resetMetadataHandler;
+        this.resetMetadataHandler = resetMetadataHandler == null ? new ResetMetadataHandler() : resetMetadataHandler;
     }
 
     /**
