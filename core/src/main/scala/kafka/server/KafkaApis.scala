@@ -81,6 +81,7 @@ import org.apache.kafka.server.authorizer._
 
 import java.lang.{Long => JLong}
 import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.util
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -1390,16 +1391,24 @@ class KafkaApis(val requestChannel: RequestChannel,
     trace("Sending topic metadata %s and brokers %s for correlation id %d to client %s".format(completeTopicMetadata.mkString(","),
       brokers.mkString(","), request.header.correlationId, request.header.clientId))
 
-    requestHelper.sendResponseMaybeThrottle(request, requestThrottleMs =>
-       MetadataResponse.prepareResponse(
-         requestVersion,
-         requestThrottleMs,
-         brokers.flatMap(_.endpoints.get(request.context.listenerName.value())).toList.asJava,
-         clusterId,
-         metadataSupport.controllerId.getOrElse(MetadataResponse.NO_CONTROLLER_ID),
-         completeTopicMetadata.asJava,
-         clusterAuthorizedOperations
-      ))
+    requestHelper.sendResponseMaybeThrottle(request, requestThrottleMs => {
+      val metadataResponse = MetadataResponse.prepareResponse(
+        requestVersion,
+        requestThrottleMs,
+        brokers.flatMap(_.endpoints.get(request.context.listenerName.value())).toList.asJava,
+        clusterId,
+        metadataSupport.controllerId.getOrElse(MetadataResponse.NO_CONTROLLER_ID),
+        completeTopicMetadata.asJava,
+        clusterAuthorizedOperations)
+      if (KafkaConfig.FederationOriginMode) {
+        val taggedFields = metadataResponse.data().unknownTaggedFields()
+        val local = new RawTaggedField(1, KafkaConfig.FederationOriginLocalClusterName.getBytes(StandardCharsets.UTF_8))
+        val remote = new RawTaggedField(2, KafkaConfig.FederationOriginRemoteClusterName.getBytes(StandardCharsets.UTF_8))
+        taggedFields.add(local)
+        taggedFields.add(remote)
+      }
+      metadataResponse
+    })
   }
 
   /**
@@ -1699,6 +1708,9 @@ class KafkaApis(val requestChannel: RequestChannel,
   }
 
   private def isAllowJoinGroupRequest(joinGroupRequest: JoinGroupRequest): Boolean = {
+    if (!KafkaConfig.FederationOriginMode) {
+      return true
+    }
     // 不论何时，均不能阻止MM2 join group
     if (isFromMM2(joinGroupRequest)) {
       return true

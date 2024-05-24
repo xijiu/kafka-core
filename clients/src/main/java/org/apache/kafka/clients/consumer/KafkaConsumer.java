@@ -38,6 +38,7 @@ import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Metric;
 import org.apache.kafka.common.MetricName;
 import org.apache.kafka.common.PartitionInfo;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.InvalidGroupIdException;
@@ -596,6 +597,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
     // to keep from repeatedly scanning subscriptions in poll(), cache the result during metadata updates
     private boolean cachedSubscriptionHashAllFetchPositions;
+    private final ClusterChangeHandler clusterChangeHandler;
 
     /**
      * A consumer is instantiated by providing a set of key-value pairs as configuration. Valid configuration strings
@@ -739,6 +741,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     config.getString(ConsumerConfig.ISOLATION_LEVEL_CONFIG).toUpperCase(Locale.ROOT));
             Sensor throttleTimeSensor = Fetcher.throttleTimeSensor(metrics, metricsRegistry);
             int heartbeatIntervalMs = config.getInt(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG);
+            this.clusterChangeHandler = new ClusterChangeHandler(this.metadata, config, logContext);
 
             ApiVersions apiVersions = new ApiVersions();
             NetworkClient netClient = new NetworkClient(
@@ -758,7 +761,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     true,
                     apiVersions,
                     throttleTimeSensor,
-                    logContext);
+                    logContext,
+                    clusterChangeHandler);
             this.client = new ConsumerNetworkClient(
                     logContext,
                     netClient,
@@ -785,7 +789,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                         enableAutoCommit,
                         config.getInt(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG),
                         this.interceptors,
-                        config.getBoolean(ConsumerConfig.THROW_ON_FETCH_STABLE_OFFSET_UNSUPPORTED));
+                        config.getBoolean(ConsumerConfig.THROW_ON_FETCH_STABLE_OFFSET_UNSUPPORTED),
+                        clusterChangeHandler);
             this.fetcher = new Fetcher<>(
                     logContext,
                     this.client,
@@ -860,6 +865,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         this.assignors = assignors;
         this.groupId = Optional.ofNullable(groupId);
         this.kafkaConsumerMetrics = new KafkaConsumerMetrics(metrics, "consumer");
+        this.clusterChangeHandler = new ClusterChangeHandler();
     }
 
     private static Metrics buildMetrics(ConsumerConfig config, Time time, String clientId) {
@@ -946,6 +952,10 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void subscribe(Collection<String> topics, ConsumerRebalanceListener listener) {
+        subscribe(topics, listener, false);
+    }
+
+    private void subscribe(Collection<String> topics, ConsumerRebalanceListener listener, boolean appendFederation) {
         acquireAndEnsureOpen();
         try {
             maybeThrowInvalidGroupIdException();
@@ -963,7 +973,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 throwIfNoAssignorsConfigured();
                 fetcher.clearBufferedDataForUnassignedTopics(topics);
                 log.info("Subscribed to topic(s): {}", Utils.join(topics, ", "));
-                if (this.subscriptions.subscribe(new HashSet<>(topics), listener))
+                if (this.subscriptions.subscribe(new HashSet<>(topics), listener, appendFederation))
                     metadata.requestUpdateForNewTopics();
             }
         } finally {
@@ -1215,6 +1225,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     private ConsumerRecords<K, V> poll(final Timer timer, final boolean includeMetadataInTimeout) {
         acquireAndEnsureOpen();
+
+        maybeChangeCluster();
+
         try {
             this.kafkaConsumerMetrics.recordPollStart(timer.currentTimeMs());
 
@@ -1233,6 +1246,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                         log.warn("Still waiting for metadata");
                     }
                 }
+
+                maybeModifySubscribe();
 
                 final Map<TopicPartition, List<ConsumerRecord<K, V>>> records = pollForFetches(timer);
                 if (!records.isEmpty()) {
@@ -1254,6 +1269,46 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         } finally {
             release();
             this.kafkaConsumerMetrics.recordPollEnd(timer.currentTimeMs());
+        }
+    }
+
+    private void maybeChangeCluster() {
+        if (!clusterChangeHandler.allNodeCrashed() || !subscriptions.hasAutoTopicsSubscription()) {
+            return;
+        }
+        clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
+            private Set<String> oldSubscription = null;
+            private ConsumerRebalanceListener consumerRebalanceListener = null;
+            @Override
+            public void beforeChange() {
+                long begin = System.currentTimeMillis();
+                log.info("trigger cluster change");
+                oldSubscription = subscriptions.subscription();
+                consumerRebalanceListener = subscriptions.rebalanceListener();
+                unsubscribe();
+                subscriptions.clearFederationPrefix();
+                log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
+            }
+
+            @Override
+            public void afterChange() {
+                Set<String> topics = clusterChangeHandler.removeFederationTopics(oldSubscription);
+                subscribe(topics, consumerRebalanceListener);
+                maybeModifySubscribe();
+            }
+        });
+    }
+
+    private void maybeModifySubscribe() {
+        if (subscriptions.isAppendFederationPrefix()) {
+            return;
+        }
+        if (subscriptions.hasAutoTopicsSubscription()) {
+            Set<String> subscriptionTopics = subscriptions.subscription();
+            Set<String> globalTopics = clusterChangeHandler.appendFederationPrefix(subscriptionTopics);
+            if (!subscriptionTopics.containsAll(globalTopics)) {
+                subscribe(globalTopics, subscriptions.rebalanceListener(), true);
+            }
         }
     }
 

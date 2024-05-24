@@ -16,11 +16,10 @@
  */
 package org.apache.kafka.clients;
 
-import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.common.Cluster;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Node;
-import org.apache.kafka.common.ResetMetadataHandler;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.DisconnectException;
@@ -132,7 +131,7 @@ public class NetworkClient implements KafkaClient {
 
     private final AtomicReference<State> state;
 
-    private final ResetMetadataHandler resetMetadataHandler;
+    private final ClusterChangeHandler clusterChangeHandler;
 
     public NetworkClient(Selectable selector,
                          Metadata metadata,
@@ -224,7 +223,7 @@ public class NetworkClient implements KafkaClient {
                          ApiVersions apiVersions,
                          Sensor throttleTimeSensor,
                          LogContext logContext,
-                         ResetMetadataHandler resetMetadataHandler) {
+                         ClusterChangeHandler clusterChangeHandler) {
         this(null,
                 metadata,
                 selector,
@@ -244,7 +243,7 @@ public class NetworkClient implements KafkaClient {
                 throttleTimeSensor,
                 logContext,
                 new DefaultHostResolver(),
-                resetMetadataHandler);
+                clusterChangeHandler);
     }
 
     public NetworkClient(Selectable selector,
@@ -344,7 +343,7 @@ public class NetworkClient implements KafkaClient {
                          Sensor throttleTimeSensor,
                          LogContext logContext,
                          HostResolver hostResolver,
-                         ResetMetadataHandler resetMetadataHandler) {
+                         ClusterChangeHandler clusterChangeHandler) {
         /* It would be better if we could pass `DefaultMetadataUpdater` from the public constructor, but it's not
          * possible because `DefaultMetadataUpdater` is an inner class and it can only be instantiated after the
          * super constructor is invoked.
@@ -375,7 +374,7 @@ public class NetworkClient implements KafkaClient {
         this.log = logContext.logger(NetworkClient.class);
         this.clientDnsLookup = clientDnsLookup;
         this.state = new AtomicReference<>(State.ACTIVE);
-        this.resetMetadataHandler = resetMetadataHandler == null ? new ResetMetadataHandler() : resetMetadataHandler;
+        this.clusterChangeHandler = clusterChangeHandler == null ? new ClusterChangeHandler() : clusterChangeHandler;
     }
 
     /**
@@ -860,7 +859,7 @@ public class NetworkClient implements KafkaClient {
                     nodeId, disconnectState.remoteAddress());
                 break;
             case NOT_CONNECTED:
-                resetMetadataHandler.markNodeDisconnection(nodeId);
+                clusterChangeHandler.markNodeDisconnection(nodeId);
                 log.warn("Connection to node {} ({}) could not be established. Broker may not be available.", nodeId, disconnectState.remoteAddress());
                 break;
             default:
@@ -1043,7 +1042,7 @@ public class NetworkClient implements KafkaClient {
                 this.connectionStates.ready(node);
                 log.debug("Completed connection to node {}. Ready.", node);
             }
-            resetMetadataHandler.markNodeConnection(node);
+            clusterChangeHandler.markNodeConnection(node);
         }
     }
 
@@ -1169,6 +1168,7 @@ public class NetworkClient implements KafkaClient {
 
         @Override
         public void handleSuccessfulResponse(RequestHeader requestHeader, long now, MetadataResponse response) {
+            clusterChangeHandler.resetFederationAlias(response);
             // If any partition has leader with missing listeners, log up to ten of these partitions
             // for diagnosing broker configuration issues.
             // This could be a transient issue if listeners were added dynamically to brokers.

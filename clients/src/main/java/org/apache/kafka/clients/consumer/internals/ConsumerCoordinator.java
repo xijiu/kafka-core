@@ -32,6 +32,7 @@ import org.apache.kafka.clients.consumer.RetriableCommitFailedException;
 import org.apache.kafka.common.Cluster;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Node;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.FencedInstanceIdException;
 import org.apache.kafka.common.errors.GroupAuthorizationException;
@@ -135,6 +136,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
     }
 
     private final RebalanceProtocol protocol;
+    private final ClusterChangeHandler clusterChangeHandler;
 
     /**
      * Initialize the coordination manager.
@@ -151,7 +153,8 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
                                boolean autoCommitEnabled,
                                int autoCommitIntervalMs,
                                ConsumerInterceptors<?, ?> interceptors,
-                               boolean throwOnFetchStableOffsetsUnsupported) {
+                               boolean throwOnFetchStableOffsetsUnsupported,
+                               ClusterChangeHandler clusterChangeHandler) {
         super(rebalanceConfig,
               logContext,
               client,
@@ -175,6 +178,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
         this.groupMetadata = new ConsumerGroupMetadata(rebalanceConfig.groupId,
             JoinGroupRequest.UNKNOWN_GENERATION_ID, JoinGroupRequest.UNKNOWN_MEMBER_ID, rebalanceConfig.groupInstanceId);
         this.throwOnFetchStableOffsetsUnsupported = throwOnFetchStableOffsetsUnsupported;
+        this.clusterChangeHandler = clusterChangeHandler;
 
         if (autoCommitEnabled)
             this.nextAutoCommitTimer = time.timer(autoCommitIntervalMs);
@@ -764,7 +768,6 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
         final String memberId = currentGeneration.memberId;
 
         log.debug("Executing onLeavePrepare with generation {} and memberId {}", currentGeneration, memberId);
-
         // we should reset assignment and trigger the callback before leaving group
         Set<TopicPartition> droppedPartitions = new HashSet<>(subscriptions.assignedPartitions());
 
@@ -1023,6 +1026,11 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
             return true;
 
         do {
+            if (clusterChangeHandler.allNodeCrashed()) {
+                System.out.println("for test ::: current cluster crashed, offset commit failed, attempting to switch clusters. Please retry !!!!");
+                log.warn("current cluster crashed, offset commit failed, attempting to switch clusters. Please retry");
+                return true;
+            }
             if (coordinatorUnknown() && !ensureCoordinatorReady(timer)) {
                 return false;
             }

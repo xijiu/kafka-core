@@ -1067,7 +1067,6 @@ public abstract class AbstractCoordinator implements Closeable {
             future = client.send(coordinator, request).compose(new LeaveGroupResponseHandler(generation));
             client.pollNoWakeup();
         }
-
         resetGenerationOnLeaveGroup();
 
         return future;

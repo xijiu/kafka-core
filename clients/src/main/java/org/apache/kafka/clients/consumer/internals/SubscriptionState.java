@@ -103,6 +103,8 @@ public class SubscriptionState {
 
     private int assignmentId = 0;
 
+    private boolean appendFederationPrefix = false;
+
     @Override
     public synchronized String toString() {
         return "SubscriptionState{" +
@@ -163,9 +165,23 @@ public class SubscriptionState {
     }
 
     public synchronized boolean subscribe(Set<String> topics, ConsumerRebalanceListener listener) {
+        return subscribe(topics, listener, false);
+    }
+
+    public synchronized boolean subscribe(Set<String> topics, ConsumerRebalanceListener listener,
+                                          boolean addFederationPrefix) {
+        this.appendFederationPrefix = addFederationPrefix;
         registerRebalanceListener(listener);
         setSubscriptionType(SubscriptionType.AUTO_TOPICS);
         return changeSubscription(topics);
+    }
+
+    public synchronized boolean isAppendFederationPrefix() {
+        return appendFederationPrefix;
+    }
+
+    public synchronized void clearFederationPrefix() {
+        appendFederationPrefix = false;
     }
 
     public synchronized void subscribe(Pattern pattern, ConsumerRebalanceListener listener) {
@@ -297,6 +313,10 @@ public class SubscriptionState {
      */
     synchronized boolean hasPatternSubscription() {
         return this.subscriptionType == SubscriptionType.AUTO_PATTERN;
+    }
+
+    public synchronized boolean hasAutoTopicsSubscription() {
+        return this.subscriptionType == SubscriptionType.AUTO_TOPICS;
     }
 
     public synchronized boolean hasNoSubscriptionOrUserAssignment() {

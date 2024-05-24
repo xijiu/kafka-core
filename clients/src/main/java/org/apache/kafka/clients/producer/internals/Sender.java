@@ -26,7 +26,7 @@ import org.apache.kafka.clients.RequestCompletionHandler;
 import org.apache.kafka.common.Cluster;
 import org.apache.kafka.common.MetricName;
 import org.apache.kafka.common.Node;
-import org.apache.kafka.common.ResetMetadataHandler;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.ClusterAuthorizationException;
@@ -120,7 +120,7 @@ public class Sender implements Runnable {
 
     // A per-partition queue of batches ordered by creation time for tracking the in-flight batches
     private final Map<TopicPartition, List<ProducerBatch>> inFlightBatches;
-    private final ResetMetadataHandler resetMetadataHandler;
+    private final ClusterChangeHandler clusterChangeHandler;
 
     public Sender(LogContext logContext,
                   KafkaClient client,
@@ -167,7 +167,7 @@ public class Sender implements Runnable {
                   long retryBackoffMs,
                   TransactionManager transactionManager,
                   ApiVersions apiVersions,
-                  ResetMetadataHandler resetMetadataHandler) {
+                  ClusterChangeHandler clusterChangeHandler) {
         this.log = logContext.logger(Sender.class);
         this.client = client;
         this.accumulator = accumulator;
@@ -184,7 +184,7 @@ public class Sender implements Runnable {
         this.apiVersions = apiVersions;
         this.transactionManager = transactionManager;
         this.inFlightBatches = new HashMap<>();
-        this.resetMetadataHandler = resetMetadataHandler;
+        this.clusterChangeHandler = clusterChangeHandler;
     }
 
     public List<ProducerBatch> inFlightBatches(TopicPartition tp) {
@@ -360,7 +360,7 @@ public class Sender implements Runnable {
         long currentTimeMs = time.milliseconds();
         long pollTimeout = sendProducerData(currentTimeMs);
         client.poll(pollTimeout, currentTimeMs);
-        resetMetadataHandler.maybeResetMetadata();
+        clusterChangeHandler.maybeResetMetadata();
     }
 
     private long sendProducerData(long now) {
