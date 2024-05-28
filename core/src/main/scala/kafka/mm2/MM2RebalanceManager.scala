@@ -70,7 +70,7 @@ object MM2RebalanceManager extends Logging {
       memRecords.batches.forEach { batch =>
         for (record <- batch.asScala) {
           val headers = record.headers()
-          if (headers != null && headers.length == 1) {
+          if (headers != null && headers.nonEmpty) {
             val command = headers(0).key()
             println(s"for test ::: filterHeaderMsg headers ${headers.length}, headers(0).key() ${command}")
             if (command.equals(rebalanceRequestKey)) {
@@ -102,9 +102,16 @@ object MM2RebalanceManager extends Logging {
         val buffer = ByteBuffer.wrap(member.metadata("range"))
         ConsumerProtocol.deserializeVersion(buffer)
         val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
-        rebalanceMap += ((groupId + "_" + timestamp) -> Map(member.memberId -> topics.asScala.toSet))
-        println(s"for test ::: filterHeaderMsg filterHeaderMsg 222 clientId ${member.clientId}, topics $topics")
+        val key = groupId + "_" + timestamp
+
+        rebalanceMap.get(key) match {
+          case Some(innerMap) =>
+            rebalanceMap = rebalanceMap + (key -> (innerMap + (member.memberId -> topics.asScala.toSet)))
+          case None =>
+            rebalanceMap = rebalanceMap + (key -> Map(member.memberId -> topics.asScala.toSet))
+        }
       })
+      println(s"for test ::: filterHeaderMsg filterHeaderMsg 222 curr rebalanceMap $rebalanceMap")
     }
 
 
@@ -118,17 +125,15 @@ object MM2RebalanceManager extends Logging {
   }
 
   private def operateRebalanceResponseMsg(record: Record): Unit = {
-    println(s"for test ::: operateRebalanceResponseMsg 11")
     val headers = record.headers()
-    val groupId: String = GroupMetadataManager.readMessageKey(record.key()).key.toString
-    println(s"for test ::: operateRebalanceResponseMsg 22 groupId $groupId")
-    rebalanceAssignResultMap += groupId -> headers(0).value()
+    println(s"for test ::: operateRebalanceResponseMsg 22 groupAndTimestamp ${headers(1).key()}")
+    rebalanceAssignResultMap += headers(1).key() -> headers(0).value()
   }
 
-  def tryReadRebalanceAssign(group: String): Array[Byte] = {
-    if (rebalanceAssignResultMap.contains(group)) {
-      val result = rebalanceAssignResultMap.get(group)
-      rebalanceAssignResultMap -= group
+  def tryReadRebalanceAssign(groupAndTimestamp: String): Array[Byte] = {
+    if (rebalanceAssignResultMap.contains(groupAndTimestamp)) {
+      val result = rebalanceAssignResultMap.get(groupAndTimestamp)
+      rebalanceAssignResultMap -= groupAndTimestamp
       result.get
     } else {
       null

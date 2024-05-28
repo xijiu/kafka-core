@@ -9,6 +9,7 @@ import org.apache.kafka.common.utils.Utils;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +44,20 @@ public class RebalanceTools {
         }
 
         return resultMap;
+    }
+
+    public static Set<TopicPartition> transByteToTopicPartitions(Map<String, byte[]> requestMap) {
+        Set<TopicPartition> resultSet = new HashSet<>();
+        if (requestMap == null || requestMap.isEmpty()) {
+            return resultSet;
+        }
+
+        for (byte[] bytes : requestMap.values()) {
+            ConsumerPartitionAssignor.Assignment assignment = ConsumerProtocol.deserializeAssignment(ByteBuffer.wrap(bytes));
+            resultSet.addAll(assignment.partitions());
+        }
+
+        return resultSet;
     }
 
     public static Map<String, byte[]> test(Set<String> members) {

@@ -312,12 +312,12 @@ class KafkaApis(val requestChannel: RequestChannel,
       override def beforeStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
         // 如果集群状态由其他状态变更为了CONNECTING，那么需要同步修改
         if (newState == ClusterState.FEDERATION_CONNECTING) {
-          GroupMetadataManager.MM2SyncGroupOffset = false
+          GroupMetadataManager.MM2SyncGroupOffset = true
         }
       }
       override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
         if (newState == ClusterState.FEDERATION_CONNECTING || newState == ClusterState.FEDERATION_PREPARE_DISASTER) {
-          groupCoordinator.tryResetGroupsCommitOffset(federationClusterStateRequest.controllerEpoch())
+//          groupCoordinator.tryResetGroupsCommitOffset(federationClusterStateRequest.controllerEpoch())
         }
       }
     }
@@ -637,6 +637,15 @@ class KafkaApis(val requestChannel: RequestChannel,
           )
         }
 
+        def isMM2MarkerMsg(offsetCommitRequest: OffsetCommitRequest): Boolean = {
+          val tagList = offsetCommitRequest.data().unknownTaggedFields()
+          if (tagList != null && tagList.size() > 0) {
+            val tagEntry = tagList.get(0)
+            return tagEntry.tag == 10
+          }
+          false
+        }
+
         // call coordinator to handle commit offset
         groupCoordinator.handleCommitOffsets(
           offsetCommitRequest.data.groupId,
@@ -644,7 +653,8 @@ class KafkaApis(val requestChannel: RequestChannel,
           Option(offsetCommitRequest.data.groupInstanceId),
           offsetCommitRequest.data.generationId,
           partitionData,
-          sendResponseCallback)
+          sendResponseCallback,
+          isMM2MarkerMsg(offsetCommitRequest))
 
       }
     }

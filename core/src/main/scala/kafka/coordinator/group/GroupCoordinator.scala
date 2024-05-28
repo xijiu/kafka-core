@@ -210,12 +210,12 @@ class GroupCoordinator(val brokerId: Int,
     println(s"for test ::: resetGroupsCommitOffset, currMap content $currMap")
 
     var overFlag: Boolean = false
-    while (!overFlag) {
+    while (!overFlag && isActive.get()) {
       overFlag = shouldOver(controllerEpoch)
       if (!overFlag) {
         transResetGroupStateFlow(controllerEpoch)
         println(s"for test ::: resetGroupsCommitOffset ing map $resetGroupsCommitOffsetMap")
-        Thread.sleep(500)
+        Thread.sleep(1000)
       } else {
         println("for test ::: resetGroupsCommitOffset succeed")
       }
@@ -909,7 +909,8 @@ class GroupCoordinator(val brokerId: Int,
                           groupInstanceId: Option[String],
                           generationId: Int,
                           offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
-                          responseCallback: immutable.Map[TopicPartition, Errors] => Unit): Unit = {
+                          responseCallback: immutable.Map[TopicPartition, Errors] => Unit,
+                          fromMM2: Boolean = false): Unit = {
     validateGroupStatus(groupId, ApiKeys.OFFSET_COMMIT) match {
       case Some(error) => responseCallback(offsetMetadata.map { case (k, _) => k -> error })
       case None =>
@@ -918,14 +919,14 @@ class GroupCoordinator(val brokerId: Int,
             if (generationId < 0) {
               // the group is not relying on Kafka for group management, so allow the commit
               val group = groupManager.addGroup(new GroupMetadata(groupId, Empty, time))
-              doCommitOffsets(group, memberId, groupInstanceId, generationId, offsetMetadata, responseCallback)
+              doCommitOffsets(group, memberId, groupInstanceId, generationId, offsetMetadata, responseCallback, fromMM2)
             } else {
               // or this is a request coming from an older generation. either way, reject the commit
               responseCallback(offsetMetadata.map { case (k, _) => k -> Errors.ILLEGAL_GENERATION })
             }
 
           case Some(group) =>
-            doCommitOffsets(group, memberId, groupInstanceId, generationId, offsetMetadata, responseCallback)
+            doCommitOffsets(group, memberId, groupInstanceId, generationId, offsetMetadata, responseCallback, fromMM2)
         }
     }
   }
@@ -972,7 +973,8 @@ class GroupCoordinator(val brokerId: Int,
                               groupInstanceId: Option[String],
                               generationId: Int,
                               offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
-                              responseCallback: immutable.Map[TopicPartition, Errors] => Unit): Unit = {
+                              responseCallback: immutable.Map[TopicPartition, Errors] => Unit,
+                              fromMM2: Boolean): Unit = {
     group.inLock {
       if (group.is(Dead)) {
         // if the group is marked as dead, it means some other thread has just removed the group
@@ -982,10 +984,15 @@ class GroupCoordinator(val brokerId: Int,
         responseCallback(offsetMetadata.map { case (k, _) => k -> Errors.COORDINATOR_NOT_AVAILABLE })
       } else if (group.isStaticMemberFenced(memberId, groupInstanceId, "commit-offsets")) {
         responseCallback(offsetMetadata.map { case (k, _) => k -> Errors.FENCED_INSTANCE_ID })
+      } else if (fromMM2) {
+        maybeCommitOffsetsForMM2(group, memberId, offsetMetadata, responseCallback)
       } else if (generationId < 0 && group.is(Empty)) {
+        // “generationId < 0 && group.is(Empty)” 这里便是admin重置位点需要满足的条件，admin传递过来的generationId为负数
+        // 只有当group为empty的时候，才能重置位点
         // The group is only using Kafka to store offsets.
         groupManager.storeOffsets(group, memberId, offsetMetadata, responseCallback)
       } else if (!group.has(memberId)) {
+        println(s"for test ::: error UNKNOWN_MEMBER_ID, group $group, memberId $memberId")
         responseCallback(offsetMetadata.map { case (k, _) => k -> Errors.UNKNOWN_MEMBER_ID })
       } else if (generationId != group.generationId) {
         responseCallback(offsetMetadata.map { case (k, _) => k -> Errors.ILLEGAL_GENERATION })
@@ -1010,6 +1017,29 @@ class GroupCoordinator(val brokerId: Int,
         }
       }
     }
+  }
+
+  private def maybeCommitOffsetsForMM2(group: GroupMetadata,
+                                       memberId: String,
+                                       offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
+                                       responseCallback: immutable.Map[TopicPartition, Errors] => Unit): Unit = {
+
+    val tpSet = group.getFederationGroupTopicPartition()
+    val offsetMap = group.allOffsets
+    val validPartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
+    offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) => validPartitionMap.put(topicPartition, offsetAndMetadata) }
+    validPartitionMap.filterInPlace((tp, offsetMetadata) => {
+      var result: Boolean = false
+      if (tpSet != null && tpSet.contains(tp)) {
+        result = false
+      } else {
+        val localOffset = offsetMap(tp).offset
+        result = offsetMetadata.offset > localOffset
+      }
+      result
+    })
+
+    groupManager.storeOffsets(group, memberId, validPartitionMap.toMap, responseCallback)
   }
 
   def handleFetchOffsets(groupId: String, requireStable: Boolean, partitions: Option[Seq[TopicPartition]] = None):
@@ -1486,9 +1516,9 @@ class GroupCoordinator(val brokerId: Int,
   }
 
   private def operateFederationRebalance(groupMetadata: GroupMetadata): Unit = {
-    if (1 == 1) {
-      return
-    }
+//    if (1 == 1) {
+//      return
+//    }
     // mm2的协议是connect， 而客户端连接过来的协议是consumer
     if (groupMetadata.protocolType.get.equals("connect")) {
       return
@@ -1507,12 +1537,12 @@ class GroupCoordinator(val brokerId: Int,
 
   private def ackRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Unit = {
     val beginTime = System.currentTimeMillis()
-    val key: String = groupMetadata.getFederationRebalanceKey()
-    println(s"for test ::: ackRebalanceInfoToRemoteCluster group ${groupMetadata.groupId}, RebalanceKey $key")
+    val groupIdAndTimestampKey: String = groupMetadata.getFederationRebalanceKey()
+    println(s"for test ::: ackRebalanceInfoToRemoteCluster group ${groupMetadata.groupId}, RebalanceKey $groupIdAndTimestampKey")
     //    val lastPart = key.split("_").last
     //    val timestamp = lastPart.substring(0, lastPart.length - 1).toLong
 
-    val remoteMemberInfo = MM2RebalanceManager.getRemoteClusterMemberInfo(key).get
+    val remoteMemberInfo = MM2RebalanceManager.getRemoteClusterMemberInfo(groupIdAndTimestampKey).get
     println(s"for test ::: ackRebalanceInfoToRemoteCluster remoteMemberInfo $remoteMemberInfo")
     val javaLocalMemberInfo: util.Map[String, util.Set[String]] = new util.HashMap
 
@@ -1535,7 +1565,6 @@ class GroupCoordinator(val brokerId: Int,
       javaRemoteMemberInfo.put(key, value.asJava)
     }
 
-    println(s"for test ::: calculatePartitionAssign, local mem $javaLocalMemberInfo, remote mem $javaRemoteMemberInfo, javaTopicAndPartitionNumMap $javaTopicAndPartitionNumMap")
     val assign = FederationRebalanceHandler.calculatePartitionAssign(
       javaLocalMemberInfo,
       javaRemoteMemberInfo,
@@ -1543,8 +1572,10 @@ class GroupCoordinator(val brokerId: Int,
       KafkaConfig.FederationOriginLocalClusterName,
       KafkaConfig.FederationOriginRemoteClusterName)
 
-    println(s"for test ::: ackRebalanceInfoToRemoteCluster local ${assign.getLocalMemberAndPartitionMap}")
-    println(s"for test ::: ackRebalanceInfoToRemoteCluster remote ${assign.getRemoteMemberAndPartitionMap}")
+    println(s"for test ::: current federation cluster rebalance strategy finished, " +
+      s"local members $javaLocalMemberInfo and remote members $javaRemoteMemberInfo and topic partition $javaTopicAndPartitionNumMap" +
+      s"${KafkaConfig.FederationOriginLocalClusterName}: ${assign.getLocalMemberAndPartitionMap} and " +
+      s"${KafkaConfig.FederationOriginRemoteClusterName}: ${assign.getRemoteMemberAndPartitionMap}")
 
     val javaAssignment = RebalanceTools.protocolTrans(assign.getLocalMemberAndPartitionMap)
     val groupAssignment = javaAssignment.asScala.toMap
@@ -1560,8 +1591,17 @@ class GroupCoordinator(val brokerId: Int,
 
         byteArrayOutputStream.toByteArray
       }
+    }, new Header {
+      override def key(): String = groupIdAndTimestampKey
+
+      override def value(): Array[Byte] = {Array.emptyByteArray}
     })
-    groupMetadata.setFederationGroupAssignment(groupAssignment)
+
+    val topicPartitionSet = RebalanceTools.transByteToTopicPartitions(javaAssignment)
+    val federationGroupTopicPartition: mutable.Set[TopicPartition] = mutable.Set()
+    topicPartitionSet.forEach(tp => federationGroupTopicPartition.add(tp))
+    groupMetadata.setFederationGroupAssignment(groupAssignment, federationGroupTopicPartition)
+
     groupManager.storeGroup(groupMetadata, groupAssignment, error => {
       if (error != Errors.NONE) {
         // we failed to write the empty group metadata. If the broker fails before another rebalance,
@@ -1576,13 +1616,14 @@ class GroupCoordinator(val brokerId: Int,
 
   private def sendRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Unit = {
     val beginTime = System.currentTimeMillis()
+    val timeFlag = beginTime
     val headers: Array[Header] = Array(new Header {
       override def key(): String = MM2RebalanceManager.rebalanceRequestKey
 
       override def value(): Array[Byte] = {
         // 使用 ByteBuffer 将 Long 转换为字节数组
         val byteBuffer: ByteBuffer = ByteBuffer.allocate(java.lang.Long.BYTES)
-        byteBuffer.putLong(System.currentTimeMillis())
+        byteBuffer.putLong(timeFlag)
         byteBuffer.array()
       }
     })
@@ -1591,7 +1632,7 @@ class GroupCoordinator(val brokerId: Int,
       val buffer = ByteBuffer.wrap(member.metadata("range"))
       ConsumerProtocol.deserializeVersion(buffer)
       val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
-      println(s"for test ::: sendRebalanceInfoToRemoteCluster clientId ${member.clientId}, topics $topics")
+      println(s"for test ::: sendRebalanceInfoToRemoteCluster memberId ${member.memberId}, topics $topics")
     })
 
     val groupAssignment: Map[String, Array[Byte]] = groupMetadata.allMemberMetadata.map(member => member.memberId -> member.assignment).toMap
@@ -1608,8 +1649,8 @@ class GroupCoordinator(val brokerId: Int,
     println(s"for test ::: federation rebalance send local msg record, time cost $costTime1")
 
     var byteArray: Array[Byte] = null
-    while (byteArray == null) {
-      byteArray = MM2RebalanceManager.tryReadRebalanceAssign(groupMetadata.groupId)
+    while (byteArray == null && isActive.get()) {
+      byteArray = MM2RebalanceManager.tryReadRebalanceAssign(groupMetadata.groupId + "_" + timeFlag)
       if (byteArray == null) {
         Thread.sleep(1000)
         val costTime2 = System.currentTimeMillis() - beginTime
@@ -1626,7 +1667,11 @@ class GroupCoordinator(val brokerId: Int,
 //        val javaAssignment = RebalanceTools.test(assignMap.keySet())
         val javaAssignment = RebalanceTools.protocolTrans(assignMap)
         val groupAssignment = javaAssignment.asScala.toMap
-        groupMetadata.setFederationGroupAssignment(groupAssignment)
+
+        val federationGroupTopicPartition: mutable.Set[TopicPartition] = mutable.Set()
+        assignMap.values().forEach(s => s.forEach(tp => federationGroupTopicPartition.add(tp)))
+        groupMetadata.setFederationGroupAssignment(groupAssignment, federationGroupTopicPartition)
+
         groupManager.storeGroup(groupMetadata, groupAssignment, error => {
           if (error != Errors.NONE) {
             // we failed to write the empty group metadata. If the broker fails before another rebalance,

@@ -229,6 +229,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   private val pendingSyncMembers = new mutable.HashSet[String]
   private var federationRebalanceKey: String = null
   private var federationGroupAssignment: Map[String, Array[Byte]] = null
+  private var federationGroupTopicPartition: mutable.Set[TopicPartition] = null
 
   // When protocolType == `consumer`, a set of subscribed topics is maintained. The set is
   // computed when a new generation is created or when the group is restored from the log.
@@ -261,8 +262,13 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
     federationGroupAssignment
   }
 
-  def setFederationGroupAssignment(assign: Map[String, Array[Byte]]): Unit = {
+  def getFederationGroupTopicPartition(): mutable.Set[TopicPartition] = {
+    federationGroupTopicPartition
+  }
+
+  def setFederationGroupAssignment(assign: Map[String, Array[Byte]], topicPartitions: mutable.Set[TopicPartition]): Unit = {
     federationGroupAssignment = assign
+    federationGroupTopicPartition = topicPartitions
   }
 
   def add(member: MemberMetadata, callback: JoinCallback = null): Unit = {

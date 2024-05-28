@@ -17,6 +17,7 @@
 package org.apache.kafka.connect.mirror;
 
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.AlterConsumerGroupOffsetsResult;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
 import org.apache.kafka.common.ConsumerGroupState;
 import org.apache.kafka.common.KafkaFuture;
@@ -68,6 +69,7 @@ public class MirrorCheckpointTask extends SourceTask {
     private MirrorMetrics metrics;
     private Scheduler scheduler;
     private Map<String, Map<TopicPartition, OffsetAndMetadata>> idleConsumerGroupsOffset;
+    private Map<String, Map<TopicPartition, OffsetAndMetadata>> targetTotalConsumerGroupsOffset = new HashMap<>();
     private Map<String, List<Checkpoint>> checkpointsPerConsumerGroup;
     public MirrorCheckpointTask() {}
 
@@ -242,15 +244,23 @@ public class MirrorCheckpointTask extends SourceTask {
                         .partitionsToOffsetAndMetadata().get().entrySet().stream().collect(
                             Collectors.toMap(Entry::getKey, Entry::getValue)));
                 }
+                if (!consumerGroupState.equals(ConsumerGroupState.DEAD)) {
+                    targetTotalConsumerGroupsOffset.put(group, targetAdminClient.listConsumerGroupOffsets(group)
+                            .partitionsToOffsetAndMetadata().get().entrySet().stream().collect(
+                                    Collectors.toMap(Entry::getKey, Entry::getValue)));
+                }
                 // new consumer upstream has state "DEAD" and will be identified during the offset sync-up
             } catch (InterruptedException | ExecutionException e) {
                 log.error("Error querying for consumer group {} on cluster {}.", group, targetClusterAlias, e);
             }
         }
+        System.out.println("for test ::: idleConsumerGroupsOffset content is " + idleConsumerGroupsOffset);
     }
 
     Map<String, Map<TopicPartition, OffsetAndMetadata>> syncGroupOffset() {
         boolean groupEmpty = checkpointsPerConsumerGroup.isEmpty();
+        System.out.println("for test ::: checkpointsPerConsumerGroup is " + checkpointsPerConsumerGroup);
+        System.out.println("for test ::: idleConsumerGroupsOffset is " + idleConsumerGroupsOffset);
 
         Map<String, Map<TopicPartition, OffsetAndMetadata>> offsetToSyncAll = new HashMap<>();
 
@@ -264,10 +274,11 @@ public class MirrorCheckpointTask extends SourceTask {
             Map<TopicPartition, OffsetAndMetadata> convertedUpstreamOffset = group.getValue();
 
             Map<TopicPartition, OffsetAndMetadata> offsetToSync = new HashMap<>();
-            Map<TopicPartition, OffsetAndMetadata> targetConsumerOffset = idleConsumerGroupsOffset.get(consumerGroupId);
+            Map<TopicPartition, OffsetAndMetadata> targetConsumerOffset = targetTotalConsumerGroupsOffset.get(consumerGroupId);
             if (targetConsumerOffset == null) {
+                System.out.println("for test ::: targetConsumerOffset == null is true");
                 // this is a new consumer, just sync the offset to target
-                syncGroupOffset(consumerGroupId, convertedUpstreamOffset, -1);
+                syncGroupOffset(consumerGroupId, convertedUpstreamOffset, 10);
                 offsetToSyncAll.put(consumerGroupId, convertedUpstreamOffset);
                 continue;
             }
@@ -279,6 +290,7 @@ public class MirrorCheckpointTask extends SourceTask {
                 if (!targetConsumerOffset.containsKey(topicPartition)) {
                     // if is a new topicPartition from upstream, just sync the offset to target
                     offsetToSync.put(topicPartition, convertedOffset);
+                    System.out.println("for test ::: shenmeqingkuang 111111");
                     continue;
                 }
 
@@ -288,17 +300,21 @@ public class MirrorCheckpointTask extends SourceTask {
                 if (latestDownstreamOffset >= convertedOffset.offset()) {
                     log.trace("latestDownstreamOffset {} is larger than or equal to convertedUpstreamOffset {} for "
                         + "TopicPartition {}", latestDownstreamOffset, convertedOffset.offset(), topicPartition);
+                    System.out.printf("for test ::: shenmeqingkuang  222222 latestDownstreamOffset %s,  convertedOffset.offset() %s topicPartition %s%n",
+                            latestDownstreamOffset, convertedOffset.offset(), topicPartition);
                     continue;
                 }
                 offsetToSync.put(topicPartition, convertedOffset);
             }
 
             if (offsetToSync.size() == 0) {
+                System.out.println("for test ::: shenmeqingkuang");
                 log.trace("skip syncing the offset for consumer group: {}", consumerGroupId);
                 continue;
             }
 
-            syncGroupOffset(consumerGroupId, offsetToSync, -1);
+            System.out.println("for test ::: woccccccccccc!!!!!, offsetToSync " + offsetToSync);
+            syncGroupOffset(consumerGroupId, offsetToSync, 10);
 
             offsetToSyncAll.put(consumerGroupId, offsetToSync);
         }
@@ -308,6 +324,7 @@ public class MirrorCheckpointTask extends SourceTask {
         }
 
         idleConsumerGroupsOffset.clear();
+        targetTotalConsumerGroupsOffset.clear();
         return offsetToSyncAll;
     }
 
@@ -315,14 +332,30 @@ public class MirrorCheckpointTask extends SourceTask {
         Map<TopicPartition, OffsetAndMetadata> offsetToSync = new HashMap<>();
         offsetToSync.put(new TopicPartition("test", 0), new OffsetAndMetadata(1L));
         syncGroupOffset("sendSyncOverMarkOverGroup", offsetToSync, 1);
+        System.out.println("for test ::: sendSyncOverMarkOverGroup, rawTagged is 1");
         log.debug("sendSyncOverMark success");
     }
 
     void syncGroupOffset(String consumerGroupId, Map<TopicPartition, OffsetAndMetadata> offsetToSync, int rawTagged) {
         if (targetAdminClient != null) {
-            targetAdminClient.alterConsumerGroupOffsets(consumerGroupId, offsetToSync, rawTagged);
+            AlterConsumerGroupOffsetsResult result = targetAdminClient.alterConsumerGroupOffsets(consumerGroupId, offsetToSync, rawTagged);
             log.trace("sync-ed the offset for consumer group: {} with {} number of offset entries",
                       consumerGroupId, offsetToSync.size());
+            for (TopicPartition topicPartition : offsetToSync.keySet()) {
+                if (topicPartition.topic().equals("test") || topicPartition.topic().equals("topic5")) {
+                    continue;
+                }
+                OffsetAndMetadata offsetAndMetadata = offsetToSync.get(topicPartition);
+                KafkaFuture<Void> kafkaFuture = result.partitionResult(topicPartition);
+                try {
+                    kafkaFuture.get();
+                    log.info("for test ::: topicPartition {} commit offset succeed, new offset is {}", topicPartition, offsetAndMetadata.offset());
+                } catch (Exception e) {
+                    System.out.printf("for test ::: some error occur, topic is %s, offsetToSync content is %s ", topicPartition.topic(), offsetToSync);
+                    e.printStackTrace();
+//                    throw new RuntimeException(e);
+                }
+            }
         }
     }
 

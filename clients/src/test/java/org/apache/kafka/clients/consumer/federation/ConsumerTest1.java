@@ -29,7 +29,7 @@ public class ConsumerTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerTest1 consumerTest1 = new ConsumerTest1("127.0.0.1:9092,127.0.0.1:9093", "topic6");
+        ConsumerTest1 consumerTest1 = new ConsumerTest1("127.0.0.1:9092", "topic7");
         consumerTest1.consume();
     }
 
@@ -57,10 +57,10 @@ public class ConsumerTest1 {
             ConsumerRecords<String, String> records = kafkaConsumer.poll(Duration.ofSeconds(1));
             System.out.println(new Date() + ": consume msg number is: " + records.count());
             for (ConsumerRecord<String, String> record : records) {
-                System.out.println(record.value());
+                System.out.println(record.topic() + "-" + record.partition() + ", msg body: " + record.value());
             }
-            Common.sleepSecond(3);
             kafkaConsumer.commitSync();
+            Common.sleepSecond(3);
             System.out.println("current subscription topics are: " + kafkaConsumer.subscription());
         }
     }
@@ -76,8 +76,8 @@ public class ConsumerTest1 {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "1");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "100");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "100");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;
     }
