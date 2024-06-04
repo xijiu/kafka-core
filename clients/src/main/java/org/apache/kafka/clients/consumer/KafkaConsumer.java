@@ -64,6 +64,7 @@ import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.ConcurrentModificationException;
@@ -81,6 +82,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.apache.kafka.clients.consumer.internals.PartitionAssignorAdapter.getAssignorInstances;
 
@@ -742,6 +745,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             Sensor throttleTimeSensor = Fetcher.throttleTimeSensor(metrics, metricsRegistry);
             int heartbeatIntervalMs = config.getInt(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG);
             this.clusterChangeHandler = new ClusterChangeHandler(this.metadata, config, logContext);
+            subscriptions.initClusterChangeHandler(clusterChangeHandler);
 
             ApiVersions apiVersions = new ApiVersions();
             NetworkClient netClient = new NetworkClient(
@@ -811,7 +815,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     this.retryBackoffMs,
                     this.requestTimeoutMs,
                     isolationLevel,
-                    apiVersions);
+                    apiVersions,
+                    clusterChangeHandler);
 
             this.kafkaConsumerMetrics = new KafkaConsumerMetrics(metrics, metricGrpPrefix);
 
@@ -895,7 +900,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<TopicPartition> assignment() {
         acquireAndEnsureOpen();
         try {
-            return Collections.unmodifiableSet(this.subscriptions.assignedPartitions());
+            Set<TopicPartition> realPartitions = this.subscriptions.assignedPartitions();
+            Collection<TopicPartition> userPartitions = clusterChangeHandler.transRealToUserTopicPartition(realPartitions);
+            return Collections.unmodifiableSet(new HashSet<>(userPartitions));
         } finally {
             release();
         }
@@ -909,7 +916,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<String> subscription() {
         acquireAndEnsureOpen();
         try {
-            return Collections.unmodifiableSet(new HashSet<>(this.subscriptions.subscription()));
+            Set<String> subscriptionTopics = this.subscriptions.subscription();
+            Set<String> toUserTopics = clusterChangeHandler.removeFederationTopics(subscriptionTopics);
+            return Collections.unmodifiableSet(toUserTopics);
         } finally {
             release();
         }
@@ -1120,6 +1129,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     if (topic == null || topic.trim().isEmpty())
                         throw new IllegalArgumentException("Topic partitions to assign to cannot have null or empty topic");
                 }
+                // transfer user partition to real partition
+                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
                 fetcher.clearBufferedDataForUnassignedPartitions(partitions);
 
                 // make sure the offsets of topic partitions the consumer is unsubscribing from
@@ -1537,9 +1548,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      * @throws org.apache.kafka.common.errors.FencedInstanceIdException if this consumer instance gets fenced by broker.
      */
     @Override
-    public void commitSync(final Map<TopicPartition, OffsetAndMetadata> offsets, final Duration timeout) {
+    public void commitSync(Map<TopicPartition, OffsetAndMetadata> offsets, final Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            // trans to real partition
+            offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
             maybeThrowInvalidGroupIdException();
             offsets.forEach(this::updateLastSeenEpochIfNewer);
             if (!coordinator.commitOffsetsSync(new HashMap<>(offsets), time.timer(timeout))) {
@@ -1607,10 +1620,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      * @throws org.apache.kafka.common.errors.FencedInstanceIdException if this consumer instance gets fenced by broker.
      */
     @Override
-    public void commitAsync(final Map<TopicPartition, OffsetAndMetadata> offsets, OffsetCommitCallback callback) {
+    public void commitAsync(Map<TopicPartition, OffsetAndMetadata> offsets, OffsetCommitCallback callback) {
         acquireAndEnsureOpen();
         try {
             maybeThrowInvalidGroupIdException();
+            offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
             log.debug("Committing offsets: {}", offsets);
             offsets.forEach(this::updateLastSeenEpochIfNewer);
             coordinator.commitOffsetsAsync(new HashMap<>(offsets), callback);
@@ -1634,6 +1648,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
+            // trans user partition to real partition
+            partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
             log.info("Seeking to offset {} for partition {}", offset, partition);
             SubscriptionState.FetchPosition newPosition = new SubscriptionState.FetchPosition(
                     offset,
@@ -1656,6 +1672,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void seek(TopicPartition partition, OffsetAndMetadata offsetAndMetadata) {
+        // trans user partition to real partition
+        partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
         long offset = offsetAndMetadata.offset();
         if (offset < 0) {
             throw new IllegalArgumentException("seek offset must not be a negative number");
@@ -1696,6 +1714,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
+            // trans user partition to real partition
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             Collection<TopicPartition> parts = partitions.size() == 0 ? this.subscriptions.assignedPartitions() : partitions;
             subscriptions.requestOffsetReset(parts, OffsetResetStrategy.EARLIEST);
         } finally {
@@ -1721,6 +1741,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
+            // trans user partition to real partition
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             Collection<TopicPartition> parts = partitions.size() == 0 ? this.subscriptions.assignedPartitions() : partitions;
             subscriptions.requestOffsetReset(parts, OffsetResetStrategy.LATEST);
         } finally {
@@ -1788,6 +1810,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public long position(TopicPartition partition, final Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            // trans user partition to real partition
+            partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
             if (!this.subscriptions.isAssigned(partition))
                 throw new IllegalStateException("You can only check the position for partitions assigned to this consumer.");
 
@@ -1923,10 +1947,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      *             expiration of the timeout
      */
     @Override
-    public Map<TopicPartition, OffsetAndMetadata> committed(final Set<TopicPartition> partitions, final Duration timeout) {
+    public Map<TopicPartition, OffsetAndMetadata> committed(Set<TopicPartition> partitions, final Duration timeout) {
         acquireAndEnsureOpen();
         try {
             maybeThrowInvalidGroupIdException();
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             Map<TopicPartition, OffsetAndMetadata> offsets = coordinator.fetchCommittedOffsets(partitions, time.timer(timeout));
             if (offsets == null) {
                 throw new TimeoutException("Timeout of " + timeout.toMillis() + "ms expired before the last " +
@@ -1934,7 +1959,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     "larger to relax the threshold.");
             } else {
                 offsets.forEach(this::updateLastSeenEpochIfNewer);
-                return offsets;
+                return clusterChangeHandler.transRealToUserTopicPartition(offsets);
             }
         } finally {
             release();
@@ -1994,15 +2019,25 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public List<PartitionInfo> partitionsFor(String topic, Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            String remoteTopic = clusterChangeHandler.toRemoteTopic(topic);
             Cluster cluster = this.metadata.fetch();
             List<PartitionInfo> parts = cluster.partitionsForTopic(topic);
-            if (!parts.isEmpty())
-                return parts;
+            List<PartitionInfo> remoteTopics = cluster.partitionsForTopic(remoteTopic);
+            if (!parts.isEmpty() && !remoteTopics.isEmpty()) {
+                parts.addAll(remoteTopics);
+                return clusterChangeHandler.transRealToUserTopicPartition(parts);
+            }
 
+            List<String> topicList = new ArrayList<>();
+            topicList.add(topic);
+            topicList.add(remoteTopic);
             Timer timer = time.timer(timeout);
             Map<String, List<PartitionInfo>> topicMetadata = fetcher.getTopicMetadata(
-                    new MetadataRequest.Builder(Collections.singletonList(topic), metadata.allowAutoTopicCreation()), timer);
-            return topicMetadata.get(topic);
+                    new MetadataRequest.Builder(topicList, metadata.allowAutoTopicCreation()), timer);
+            List<PartitionInfo> localList = topicMetadata.get(topic);
+            List<PartitionInfo> remoteList = topicMetadata.get(remoteTopic);
+            List<PartitionInfo> combinedList = Stream.concat(localList.stream(), remoteList.stream()).collect(Collectors.toList());
+            return clusterChangeHandler.transRealToUserTopicPartition(combinedList);
         } finally {
             release();
         }
@@ -2046,7 +2081,13 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<String, List<PartitionInfo>> listTopics(Duration timeout) {
         acquireAndEnsureOpen();
         try {
-            return fetcher.getAllTopicMetadata(time.timer(timeout));
+            Map<String, List<PartitionInfo>> realMap = fetcher.getAllTopicMetadata(time.timer(timeout));
+            Map<String, List<PartitionInfo>> userMap = new HashMap<>();
+            for (Map.Entry<String, List<PartitionInfo>> entry : realMap.entrySet()) {
+                List<PartitionInfo> user = clusterChangeHandler.transRealToUserTopicPartition(entry.getValue());
+                userMap.put(entry.getKey(), user);
+            }
+            return userMap;
         } finally {
             release();
         }
@@ -2064,6 +2105,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public void pause(Collection<TopicPartition> partitions) {
         acquireAndEnsureOpen();
         try {
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             log.debug("Pausing partitions {}", partitions);
             for (TopicPartition partition: partitions) {
                 subscriptions.pause(partition);
@@ -2084,6 +2126,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public void resume(Collection<TopicPartition> partitions) {
         acquireAndEnsureOpen();
         try {
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             log.debug("Resuming partitions {}", partitions);
             for (TopicPartition partition: partitions) {
                 subscriptions.resume(partition);
@@ -2102,7 +2145,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<TopicPartition> paused() {
         acquireAndEnsureOpen();
         try {
-            return Collections.unmodifiableSet(subscriptions.pausedPartitions());
+            Set<TopicPartition> userSet = clusterChangeHandler.transRealToUserTopicPartition(subscriptions.pausedPartitions());
+            return Collections.unmodifiableSet(userSet);
         } finally {
             release();
         }
@@ -2160,6 +2204,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<TopicPartition, OffsetAndTimestamp> offsetsForTimes(Map<TopicPartition, Long> timestampsToSearch, Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            timestampsToSearch = clusterChangeHandler.transUserToRealTopicPartition(timestampsToSearch);
             for (Map.Entry<TopicPartition, Long> entry : timestampsToSearch.entrySet()) {
                 // we explicitly exclude the earliest and latest offset here so the timestamp in the returned
                 // OffsetAndTimestamp is always positive.
@@ -2167,7 +2212,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     throw new IllegalArgumentException("The target time for partition " + entry.getKey() + " is " +
                             entry.getValue() + ". The target time cannot be negative.");
             }
-            return fetcher.offsetsForTimes(timestampsToSearch, time.timer(timeout));
+            Map<TopicPartition, OffsetAndTimestamp> real = fetcher.offsetsForTimes(timestampsToSearch, time.timer(timeout));
+            return clusterChangeHandler.transRealToUserTopicPartition(real);
         } finally {
             release();
         }
@@ -2212,7 +2258,12 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<TopicPartition, Long> beginningOffsets(Collection<TopicPartition> partitions, Duration timeout) {
         acquireAndEnsureOpen();
         try {
-            return fetcher.beginningOffsets(partitions, time.timer(timeout));
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            Map<TopicPartition, Long> realPartitionAndOffsetMap = fetcher.beginningOffsets(partitions, time.timer(timeout));
+            if (realPartitionAndOffsetMap == null || realPartitionAndOffsetMap.isEmpty()) {
+                return Collections.emptyMap();
+            }
+            return clusterChangeHandler.transRealToUserTopicPartition(realPartitionAndOffsetMap);
         } finally {
             release();
         }
@@ -2267,7 +2318,12 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions, Duration timeout) {
         acquireAndEnsureOpen();
         try {
-            return fetcher.endOffsets(partitions, time.timer(timeout));
+            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            Map<TopicPartition, Long> realPartitionAndOffsetMap = fetcher.endOffsets(partitions, time.timer(timeout));
+            if (realPartitionAndOffsetMap == null || realPartitionAndOffsetMap.isEmpty()) {
+                return Collections.emptyMap();
+            }
+            return clusterChangeHandler.transRealToUserTopicPartition(realPartitionAndOffsetMap);
         } finally {
             release();
         }

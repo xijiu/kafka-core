@@ -72,7 +72,7 @@ import org.apache.kafka.common.resource.ResourceType._
 import org.apache.kafka.common.resource.{Resource, ResourceType}
 import org.apache.kafka.common.security.auth.{KafkaPrincipal, SecurityProtocol}
 import org.apache.kafka.common.security.token.delegation.{DelegationToken, TokenInformation}
-import org.apache.kafka.common.utils.{ProducerIdAndEpoch, Time}
+import org.apache.kafka.common.utils.{ByteUtils, ProducerIdAndEpoch, Time}
 import org.apache.kafka.common.{Node, TopicPartition, Uuid}
 import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.controller.ClusterStateManager.ClusterStateChangeListener
@@ -847,7 +847,18 @@ class KafkaApis(val requestChannel: RequestChannel,
 
       val taggedFields = fetchRequest.data().unknownTaggedFields()
       if (taggedFields.size() > 0) {
-        clientMetadata.get.setTagRaw(taggedFields.get(0).tag)
+//        clientMetadata.get.setTagRaw(taggedFields.get(0).tag)
+        var findTarget = false
+        taggedFields.forEach(rawField => {
+          val rawArr = rawField.data()
+          if (rawArr != null && rawArr.nonEmpty) {
+            val command = new String(rawArr, StandardCharsets.UTF_8)
+            if (MM2.findRemoteTopicTargetOffset.equals(command)) {
+              findTarget = true
+            }
+          }
+        })
+        clientMetadata.get.setFindActualPosition(findTarget)
       }
       clientMetadata
     } else {
@@ -1206,11 +1217,26 @@ class KafkaApis(val requestChannel: RequestChannel,
             else
               None
 
+            def findSourceOffset(): Long = {
+              var sourceOffset: Long = -1
+              val taggedFields = partition.unknownTaggedFields()
+              if (taggedFields != null) {
+                taggedFields.forEach(tag => {
+                  if (tag.tag() == 1) {
+                    sourceOffset = ByteUtils.bytesToLong(tag.data())
+                  }
+                })
+              }
+              sourceOffset
+            }
+
+
             val foundOpt = replicaManager.fetchOffsetForTimestamp(topicPartition,
               partition.timestamp,
               isolationLevelOpt,
               if (partition.currentLeaderEpoch == ListOffsetsResponse.UNKNOWN_EPOCH) Optional.empty() else Optional.of(partition.currentLeaderEpoch),
-              fetchOnlyFromLeader)
+              fetchOnlyFromLeader,
+              findSourceOffset())
 
             val response = foundOpt match {
               case Some(found) =>
@@ -1416,6 +1442,10 @@ class KafkaApis(val requestChannel: RequestChannel,
         val remote = new RawTaggedField(2, KafkaConfig.FederationOriginRemoteClusterName.getBytes(StandardCharsets.UTF_8))
         taggedFields.add(local)
         taggedFields.add(remote)
+        val buffer = ByteBuffer.allocate(4)
+        buffer.putInt(KafkaConfig.FederationOriginSeq)
+        val seq = new RawTaggedField(3, buffer.array())
+        taggedFields.add(seq)
       }
       metadataResponse
     })

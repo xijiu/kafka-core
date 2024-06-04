@@ -30,6 +30,8 @@ import org.apache.kafka.common.metrics.stats.CumulativeSum;
 import org.apache.kafka.common.metrics.stats.Max;
 import org.apache.kafka.common.metrics.stats.Rate;
 import org.apache.kafka.common.metrics.stats.Value;
+import org.apache.kafka.common.record.MM2;
+import org.apache.kafka.common.utils.ByteUtils;
 import org.apache.kafka.common.utils.Time;
 import org.apache.kafka.common.utils.Utils;
 import org.apache.kafka.connect.errors.ConnectException;
@@ -494,6 +496,8 @@ class WorkerSourceTask extends WorkerTask {
     }
 
     private RecordHeaders convertHeaderFor(SourceRecord record) {
+        Map<String, ?> offsetMap = record.sourceOffset();
+        long sourceOffset = Long.parseLong(offsetMap.get("offset").toString());
         Headers headers = record.headers();
         RecordHeaders result = new RecordHeaders();
         if (headers != null) {
@@ -503,6 +507,11 @@ class WorkerSourceTask extends WorkerTask {
                 byte[] rawHeader = headerConverter.fromConnectHeader(topic, key, header.schema(), header.value());
                 result.add(key, rawHeader);
             }
+        }
+
+        // 向每一条消息的header均写入其source topic的offset信息
+        if (!record.topic().equals("heartbeats")) {
+            result.add(MM2.sourceOffsetHeaderKey, ByteUtils.longToBytes(sourceOffset));
         }
         return result;
     }

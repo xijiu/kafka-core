@@ -32,12 +32,14 @@ import kafka.coordinator.group.{GroupCoordinator, GroupMetadata}
 import kafka.log.AppendOrigin.RaftLeader
 import kafka.message.{BrokerCompressionCodec, CompressionCodec, NoCompressionCodec}
 import kafka.metrics.KafkaMetricsGroup
-import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager}
+import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager, SourceAndTargetOffsetHandler}
 import kafka.server.checkpoints.LeaderEpochCheckpointFile
 import kafka.server.epoch.LeaderEpochFileCache
 import kafka.server.{BrokerTopicStats, FetchDataInfo, FetchHighWatermark, FetchIsolation, FetchLogEnd, FetchTxnCommitted, KafkaConfig, LogDirFailureChannel, LogOffsetMetadata, OffsetAndEpoch, PartitionMetadataFile}
 import kafka.utils._
 import org.apache.kafka.common.errors._
+import org.apache.kafka.common.header.Header
+import org.apache.kafka.common.header.internals.RecordHeader
 import org.apache.kafka.common.message.{DescribeProducersResponseData, FetchResponseData}
 import org.apache.kafka.common.record.FileRecords.TimestampAndOffset
 import org.apache.kafka.common.record._
@@ -46,11 +48,12 @@ import org.apache.kafka.common.requests.FetchResponse.AbortedTransaction
 import org.apache.kafka.common.requests.ListOffsetsRequest
 import org.apache.kafka.common.requests.OffsetsForLeaderEpochResponse.UNDEFINED_EPOCH_OFFSET
 import org.apache.kafka.common.requests.ProduceResponse.RecordError
-import org.apache.kafka.common.utils.{Time, Utils}
+import org.apache.kafka.common.utils.{ByteUtils, Time, Utils}
 import org.apache.kafka.common.{InvalidRecordException, KafkaException, TopicPartition, Uuid}
 import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.metadata.ClusterState
 
+import java.nio.ByteBuffer
 import scala.jdk.CollectionConverters._
 import scala.collection.mutable.{ArrayBuffer, ListBuffer}
 import scala.collection.{Seq, Set, mutable}
@@ -320,6 +323,8 @@ class Log(@volatile private var _dir: File,
 
   @volatile var partitionMetadataFile : PartitionMetadataFile = null
 
+  @volatile var sourceAndTargetOffsetHandler : SourceAndTargetOffsetHandler = null
+
   @volatile var topicId : Uuid = Uuid.ZERO_UUID
 
   locally {
@@ -328,6 +333,7 @@ class Log(@volatile private var _dir: File,
 
     initializeLeaderEpochCache()
     initializePartitionMetadata()
+    initializeSourceAndTargetOffsetData()
 
     val nextOffset = loadSegments()
 
@@ -575,6 +581,10 @@ class Log(@volatile private var _dir: File,
   def name  = dir.getName()
 
   private def recordVersion: RecordVersion = config.messageFormatVersion.recordVersion
+
+  private def initializeSourceAndTargetOffsetData(): Unit = {
+    sourceAndTargetOffsetHandler = new SourceAndTargetOffsetHandler(dir, SourceAndTargetOffsetHandler.newFile(dir))
+  }
 
   private def initializePartitionMetadata(): Unit = lock synchronized {
     val partitionMetadata = PartitionMetadataFile.newFile(dir)
@@ -1335,6 +1345,8 @@ class Log(@volatile private var _dir: File,
                 HeartBeatManager.updateRemoteLastHeartBeatTime(validRecords)
               }
 
+              sourceAndTargetOffsetHandler.write(validRecords, appendInfo.lastOffset, logStartOffset)
+
               // Increment the log end offset. We do this immediately after the append because a
               // write to the transaction index below may fail and we want to ensure that the offsets
               // of future appends still grow monotonically. The resulting transaction index inconsistency
@@ -1691,6 +1703,13 @@ class Log(@volatile private var _dir: File,
     false
   }
 
+  def getTargetOffsetBySourceOffset(sourceOffset: Long): Option[TimestampAndOffset] = {
+    val targetOffset = sourceAndTargetOffsetHandler.read(sourceOffset, logStartOffset)
+    val latestEpochOpt = leaderEpochCache.flatMap(_.latestEpoch).map(_.asInstanceOf[Integer])
+    val epochOptional = Optional.ofNullable(latestEpochOpt.orNull)
+    Some(new TimestampAndOffset(RecordBatch.NO_TIMESTAMP, targetOffset, epochOptional))
+  }
+
   /**
    * Read messages from the log.
    *
@@ -1729,10 +1748,29 @@ class Log(@volatile private var _dir: File,
         case FetchTxnCommitted => fetchLastStableOffsetMetadata
       }
 
+      // 当前是需要寻找位点对应的目标位点，那么这个时候返回虚拟的memory record
+      if (clientMetadata.get.findActualPosition()) {
+        val targetOffset = sourceAndTargetOffsetHandler.read(startOffset, logStartOffset)
+
+        val bufferSize = 61 + 15
+        // 初始化builder，很多入参不需要特殊指定，包括leader epoch等，因为consumer会自动过滤这些control消息
+        val builder = MemoryRecords.builder(ByteBuffer.allocate(bufferSize), RecordBatch.CURRENT_MAGIC_VALUE,
+          CompressionType.NONE, TimestampType.CREATE_TIME, 0, 0, 0, 0, 0, false, true,
+          RecordBatch.NO_PARTITION_LEADER_EPOCH)
+
+        // 定义消息key，很关键，用来标记当前消息为mark消息
+        val key :ByteBuffer = ByteBuffer.allocate(4)
+        key.putShort(ControlRecordType.CURRENT_CONTROL_RECORD_KEY_VERSION)
+        key.putShort(ControlRecordType.ABORT.`type`)
+        key.flip()
+        val headers: Array[Header] = Array(new RecordHeader(MM2.findRemoteTopicTargetOffset, ByteUtils.longToBytes(targetOffset)))
+        val record = new SimpleRecord(0, key, null, headers)
+
+        builder.appendControlRecordWithOffset(startOffset, record)
+        FetchDataInfo(nextOffsetMetadata, builder.build())
+      }
+
       // 对于本地consumer查询远端topic的数据，要分情况来处理
-//      if (topicPartition.topic().contains("topic21")) {
-//        println(s"for test ::: isRemoteTopic ${judgeRemoteTopic(topicPartition.topic())} isFromConsumer(isolation) ${isFromConsumer(isolation)}, topicPartition.topic() is ${topicPartition.topic()}")
-//      }
       if (1 != 1 && Log.isRemoteTopic(topicPartition.topic()) && isFromConsumer(isolation, clientMetadata)) {
         val currentState = ClusterStateManager.currentState()
         currentState match {

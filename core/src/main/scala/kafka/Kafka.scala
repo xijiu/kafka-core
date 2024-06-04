@@ -86,6 +86,7 @@ object Kafka extends Logging {
     val newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
     try {
       val serverProps = getPropsFromArgs(newArgs)
+      println(s"for test ::: serverProps are $serverProps")
       val server = buildServer(serverProps)
 
       try {

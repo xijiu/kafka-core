@@ -480,13 +480,10 @@ public class MirrorSourceConnector extends SourceConnector {
     }
 
     boolean shouldReplicateTopic(String topic) {
-        if (topic.equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
-            return true;
-        }
-        return (topicFilter.shouldReplicateTopic(topic))
-                && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
-//        return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))
-//            && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
+//        return (topicFilter.shouldReplicateTopic(topic))
+//                && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
+        return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))
+            && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
     }
 
     boolean shouldReplicateAcl(AclBinding aclBinding) {

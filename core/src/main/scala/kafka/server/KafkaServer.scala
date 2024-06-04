@@ -109,8 +109,9 @@ class KafkaServer(
   var dataPlaneRequestProcessor: KafkaApis = null
   var controlPlaneRequestProcessor: KafkaApis = null
 
-  // 将这3个参数放在静态变量中，后期不会发生变化
+  // 将这4个参数放在静态变量中，后期不会发生变化
   KafkaConfig.FederationOriginMode = config.federationMode
+  KafkaConfig.FederationOriginSeq = config.federationSeq
   KafkaConfig.FederationOriginLocalClusterName = config.federationLocalClusterName
   KafkaConfig.FederationOriginRemoteClusterName = config.federationRemoteClusterName
 

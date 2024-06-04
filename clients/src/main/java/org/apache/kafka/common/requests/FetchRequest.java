@@ -156,6 +156,8 @@ public class FetchRequest extends AbstractRequest {
         private String rackId = "";
         private int tag = -1;
 
+        private List<RawTaggedField> rawTaggedFieldList;
+
         public static Builder forConsumer(int maxWait, int minBytes, Map<TopicPartition, PartitionData> fetchData) {
             return new Builder(ApiKeys.FETCH.oldestVersion(), ApiKeys.FETCH.latestVersion(),
                 CONSUMER_REPLICA_ID, maxWait, minBytes, fetchData);
@@ -193,6 +195,10 @@ public class FetchRequest extends AbstractRequest {
         public Builder tag(int tag) {
             this.tag = tag;
             return this;
+        }
+
+        public void setRawTaggedFieldList(List<RawTaggedField> rawTaggedFieldList) {
+            this.rawTaggedFieldList = rawTaggedFieldList;
         }
 
         public Map<TopicPartition, PartitionData> fetchData() {
@@ -264,10 +270,8 @@ public class FetchRequest extends AbstractRequest {
                 fetchRequestData.setSessionId(metadata.sessionId());
             }
             fetchRequestData.setRackId(rackId);
-            if (tag >= 0) {
-                List<RawTaggedField> taggedFields = fetchRequestData.unknownTaggedFields();
-                RawTaggedField field = new RawTaggedField(tag, new byte[0]);
-                taggedFields.add(field);
+            if (rawTaggedFieldList != null && !rawTaggedFieldList.isEmpty()) {
+                fetchRequestData.unknownTaggedFields().addAll(rawTaggedFieldList);
             }
 
             return new FetchRequest(fetchRequestData, version);

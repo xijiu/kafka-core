@@ -376,9 +376,11 @@ object KafkaConfig {
   val ConnectionSetupTimeoutMaxMsProp = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_CONFIG
   val FederationClusterState = "federation.cluster.state"
   val FederationModeProp = "federation.mode"
+  val FederationSeqProp = "federation.seq"
   val FederationLocalClusterNameProp = "federation.local.cluster.name"
   val FederationRemoteClusterNameProp = "federation.remote.cluster.name"
   var FederationOriginMode = true
+  var FederationOriginSeq = -1
   var FederationOriginLocalClusterName = ""
   var FederationOriginRemoteClusterName = ""
 
@@ -677,6 +679,7 @@ object KafkaConfig {
   val ConnectionSetupTimeoutMsDoc = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MS_DOC
   val ConnectionSetupTimeoutMaxMsDoc = CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_DOC
   val FederationModeDoc = "Should federal mode be enabled"
+  val FederationSeqDoc = "federal seq (1 or 2)"
   val FederationLocalClusterNameDoc = "The local cluster name in federal mode"
   val FederationRemoteClusterNameDoc = "The remote cluster name in federal mode"
 
@@ -1091,6 +1094,7 @@ object KafkaConfig {
       .define(ConnectionSetupTimeoutMsProp, LONG, Defaults.ConnectionSetupTimeoutMs, MEDIUM, ConnectionSetupTimeoutMsDoc)
       .define(ConnectionSetupTimeoutMaxMsProp, LONG, Defaults.ConnectionSetupTimeoutMaxMs, MEDIUM, ConnectionSetupTimeoutMaxMsDoc)
       .define(FederationModeProp, BOOLEAN, Defaults.FederationMode, HIGH, FederationModeDoc)
+      .define(FederationSeqProp, INT, -1, HIGH, FederationSeqDoc)
       .define(FederationLocalClusterNameProp, STRING, Defaults.FederationLocalClusterName, HIGH, FederationLocalClusterNameDoc)
       .define(FederationRemoteClusterNameProp, STRING, Defaults.FederationRemoteClusterName, HIGH, FederationRemoteClusterNameDoc)
 
@@ -1587,6 +1591,7 @@ class KafkaConfig(val props: java.util.Map[_, _], doLog: Boolean, dynamicConfigO
   val connectionSetupTimeoutMs = getLong(KafkaConfig.ConnectionSetupTimeoutMsProp)
   val connectionSetupTimeoutMaxMs = getLong(KafkaConfig.ConnectionSetupTimeoutMaxMsProp)
   val federationMode = getBoolean(KafkaConfig.FederationModeProp)
+  val federationSeq: Int = if (federationMode) getInt(KafkaConfig.FederationSeqProp) else -1
   val federationLocalClusterName = getString(KafkaConfig.FederationLocalClusterNameProp)
   val federationRemoteClusterName = getString(KafkaConfig.FederationRemoteClusterNameProp)
 

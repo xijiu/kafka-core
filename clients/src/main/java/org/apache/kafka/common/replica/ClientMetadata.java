@@ -55,6 +55,10 @@ public interface ClientMetadata {
 
     void setTagRaw(int tagRaw);
 
+    boolean findActualPosition();
+
+    void setFindActualPosition(boolean actualPosition);
+
 
     class DefaultClientMetadata implements ClientMetadata {
         private final String rackId;
@@ -63,6 +67,7 @@ public interface ClientMetadata {
         private final KafkaPrincipal principal;
         private final String listenerName;
         private int tagRaw;
+        private boolean findActualPosition;
 
         public DefaultClientMetadata(String rackId, String clientId, InetAddress clientAddress,
                                      KafkaPrincipal principal, String listenerName) {
@@ -71,6 +76,7 @@ public interface ClientMetadata {
             this.clientAddress = clientAddress;
             this.principal = principal;
             this.listenerName = listenerName;
+            this.findActualPosition = false;
         }
 
         @Override
@@ -109,6 +115,16 @@ public interface ClientMetadata {
         }
 
         @Override
+        public boolean findActualPosition() {
+            return findActualPosition;
+        }
+
+        @Override
+        public void setFindActualPosition(boolean actualPosition) {
+            this.findActualPosition = actualPosition;
+        }
+
+        @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (o == null || getClass() != o.getClass()) return false;
@@ -117,13 +133,12 @@ public interface ClientMetadata {
                     Objects.equals(clientId, that.clientId) &&
                     Objects.equals(clientAddress, that.clientAddress) &&
                     Objects.equals(principal, that.principal) &&
-                    Objects.equals(listenerName, that.listenerName) &&
-                    Objects.equals(tagRaw, that.tagRaw);
+                    Objects.equals(listenerName, that.listenerName);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(rackId, clientId, clientAddress, principal, listenerName, tagRaw);
+            return Objects.hash(rackId, clientId, clientAddress, principal, listenerName);
         }
 
         @Override

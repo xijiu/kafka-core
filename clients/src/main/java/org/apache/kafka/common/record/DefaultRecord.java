@@ -74,7 +74,7 @@ public class DefaultRecord implements Record {
 
     private final int sizeInBytes;
     private final byte attributes;
-    private final long offset;
+    private long offset;
     private final long timestamp;
     private final int sequence;
     private final ByteBuffer key;
@@ -102,6 +102,10 @@ public class DefaultRecord implements Record {
     @Override
     public long offset() {
         return offset;
+    }
+
+    public void resetOffset(long offset) {
+        this.offset = offset;
     }
 
     @Override

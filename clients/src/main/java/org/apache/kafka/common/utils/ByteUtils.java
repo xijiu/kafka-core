@@ -433,4 +433,19 @@ public final class ByteUtils {
         throw new IllegalArgumentException("Varlong is too long, most significant bit in the 10th byte is set, " +
                 "converted value: " + Long.toHexString(value));
     }
+
+    public static byte[] longToBytes(long value) {
+        return longToByteBuffer(value).array();
+    }
+
+    public static ByteBuffer longToByteBuffer(long value) {
+        ByteBuffer buffer = ByteBuffer.allocate(Long.BYTES);
+        buffer.putLong(value);
+        return buffer;
+    }
+
+    public static long bytesToLong(byte[] bytes) {
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        return buffer.getLong();
+    }
 }

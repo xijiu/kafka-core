@@ -32,6 +32,7 @@ import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.clients.consumer.internals.OffsetsForLeaderEpochClient.OffsetForEpochResult;
 import org.apache.kafka.clients.consumer.internals.SubscriptionState.FetchPosition;
 import org.apache.kafka.common.Cluster;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.IsolationLevel;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.MetricName;
@@ -45,6 +46,7 @@ import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.message.ApiVersionsResponseData.ApiVersion;
@@ -62,6 +64,9 @@ import org.apache.kafka.common.metrics.stats.Value;
 import org.apache.kafka.common.metrics.stats.WindowedCount;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
+import org.apache.kafka.common.record.DefaultRecord;
+import org.apache.kafka.common.record.MM2;
 import org.apache.kafka.common.utils.BufferSupplier;
 import org.apache.kafka.common.record.ControlRecordType;
 import org.apache.kafka.common.record.Record;
@@ -76,6 +81,7 @@ import org.apache.kafka.common.requests.MetadataRequest;
 import org.apache.kafka.common.requests.MetadataResponse;
 import org.apache.kafka.common.requests.OffsetsForLeaderEpochRequest;
 import org.apache.kafka.common.serialization.Deserializer;
+import org.apache.kafka.common.utils.ByteUtils;
 import org.apache.kafka.common.utils.CloseableIterator;
 import org.apache.kafka.common.utils.LogContext;
 import org.apache.kafka.common.utils.Time;
@@ -86,6 +92,7 @@ import org.slf4j.helpers.MessageFormatter;
 
 import java.io.Closeable;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -101,7 +108,9 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -159,9 +168,12 @@ public class Fetcher<K, V> implements Closeable {
     private final Set<Integer> nodesWithPendingFetchRequests;
     private final ApiVersions apiVersions;
     private final AtomicInteger metadataUpdateVersion = new AtomicInteger(-1);
+    private final Map<TopicPartition, Pair> sourceTargetOffsetCacheMap = new ConcurrentHashMap<>();
 
 
     private CompletedFetch nextInLineFetch = null;
+
+    private final ClusterChangeHandler clusterChangeHandler;
 
     public Fetcher(LogContext logContext,
                    ConsumerNetworkClient client,
@@ -182,7 +194,8 @@ public class Fetcher<K, V> implements Closeable {
                    long retryBackoffMs,
                    long requestTimeoutMs,
                    IsolationLevel isolationLevel,
-                   ApiVersions apiVersions) {
+                   ApiVersions apiVersions,
+                   ClusterChangeHandler clusterChangeHandler) {
         this.log = logContext.logger(Fetcher.class);
         this.logContext = logContext;
         this.time = time;
@@ -207,6 +220,7 @@ public class Fetcher<K, V> implements Closeable {
         this.sessionHandlers = new HashMap<>();
         this.offsetsForLeaderEpochClient = new OffsetsForLeaderEpochClient(client, logContext);
         this.nodesWithPendingFetchRequests = new HashSet<>();
+        this.clusterChangeHandler = clusterChangeHandler;
     }
 
     /**
@@ -222,6 +236,10 @@ public class Fetcher<K, V> implements Closeable {
             this.timestamp = timestamp;
             this.leaderEpoch = leaderEpoch;
         }
+    }
+
+    public void clearSourceTargetOffsetCache() {
+        sourceTargetOffsetCacheMap.clear();
     }
 
     /**
@@ -250,7 +268,8 @@ public class Fetcher<K, V> implements Closeable {
         // Update metrics in case there was an assignment change
         sensors.maybeUpdateAssignment(subscriptions);
 
-        Map<Node, FetchSessionHandler.FetchRequestData> fetchRequestMap = prepareFetchRequests();
+        AtomicBoolean needFindTargetOffset = new AtomicBoolean(false);
+        Map<Node, FetchSessionHandler.FetchRequestData> fetchRequestMap = prepareFetchRequests(needFindTargetOffset);
         for (Map.Entry<Node, FetchSessionHandler.FetchRequestData> entry : fetchRequestMap.entrySet()) {
             final Node fetchTarget = entry.getKey();
             final FetchSessionHandler.FetchRequestData data = entry.getValue();
@@ -262,10 +281,13 @@ public class Fetcher<K, V> implements Closeable {
                     .toForget(data.toForget())
                     .rackId(clientRackId);
 
-            int joinGroupRawTag = AbstractCoordinator.getJoinGroupRawTag();
-            if (joinGroupRawTag >= 0) {
-                request.tag(joinGroupRawTag);
-            }
+//            if (needFindTargetOffset.get()) {
+//                List<RawTaggedField> rawTaggedFieldList = new ArrayList<>();
+//                RawTaggedField rawTaggedField = new RawTaggedField(2,
+//                        MM2.findRemoteTopicTargetOffset.getBytes(StandardCharsets.UTF_8));
+//                rawTaggedFieldList.add(rawTaggedField);
+//                request.setRawTaggedFieldList(rawTaggedFieldList);
+//            }
 
             log.debug("Sending {} {} to broker {}", isolationLevel, data, fetchTarget);
 
@@ -291,6 +313,10 @@ public class Fetcher<K, V> implements Closeable {
                             if (!handler.handleResponse(response)) {
                                 return;
                             }
+//                            if (needFindTargetOffset.get()) {
+//                                parseTargetOffset(response);
+//                                return;
+//                            }
 
                             Set<TopicPartition> partitions = new HashSet<>(response.responseData().keySet());
                             FetchResponseMetricAggregator metricAggregator = new FetchResponseMetricAggregator(sensors, partitions);
@@ -351,6 +377,30 @@ public class Fetcher<K, V> implements Closeable {
 
         }
         return fetchRequestMap.size();
+    }
+
+    private void parseTargetOffset(FetchResponse<Records> response) {
+        LinkedHashMap<TopicPartition, FetchResponse.PartitionData<Records>> map = response.responseData();
+        for (Map.Entry<TopicPartition, FetchResponse.PartitionData<Records>> entry : map.entrySet()) {
+            TopicPartition topicPartition = entry.getKey();
+            FetchResponse.PartitionData<Records> partitionData = entry.getValue();
+            Records records = partitionData.records();
+            Iterable<Record> recordIterable = records.records();
+            for (Record record : recordIterable) {
+                long targetOffset = record.offset();
+                Header[] headers = record.headers();
+                if (headers != null) {
+                    for (Header header : headers) {
+                        if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
+                            long sourceOffset = ByteUtils.bytesToLong(header.value());
+                            System.out.printf("for test ::: find offset mapping relationship, tp %s, source offset %d, target offset %d %n",
+                                    topicPartition, sourceOffset, targetOffset);
+                            sourceTargetOffsetCacheMap.put(topicPartition, new Pair(sourceOffset, targetOffset));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -447,6 +497,8 @@ public class Fetcher<K, V> implements Closeable {
             return ListOffsetsRequest.EARLIEST_TIMESTAMP;
         else if (strategy == OffsetResetStrategy.LATEST)
             return ListOffsetsRequest.LATEST_TIMESTAMP;
+        else if (strategy == OffsetResetStrategy.OFFSET_TRANS)
+            return ListOffsetsRequest.OFFSET_TRANS;
         else
             return null;
     }
@@ -456,6 +508,8 @@ public class Fetcher<K, V> implements Closeable {
             return OffsetResetStrategy.EARLIEST;
         else if (timestamp == ListOffsetsRequest.LATEST_TIMESTAMP)
             return OffsetResetStrategy.LATEST;
+        else if (timestamp == ListOffsetsRequest.OFFSET_TRANS)
+            return OffsetResetStrategy.OFFSET_TRANS;
         else
             return null;
     }
@@ -960,10 +1014,16 @@ public class Fetcher<K, V> implements Closeable {
                     partitionsToRetry.add(tp);
                 } else {
                     int currentLeaderEpoch = leaderAndEpoch.epoch.orElse(ListOffsetsResponse.UNKNOWN_EPOCH);
-                    partitionDataMap.put(tp, new ListOffsetsPartition()
+                    ListOffsetsPartition listOffsetsPartition = new ListOffsetsPartition()
                             .setPartitionIndex(tp.partition())
                             .setTimestamp(offset)
-                            .setCurrentLeaderEpoch(currentLeaderEpoch));
+                            .setCurrentLeaderEpoch(currentLeaderEpoch);
+                    long sourcePosition = subscriptions.getOffsetIfNeedOffsetTrans(tp);
+                    if (sourcePosition >= 0) {
+                        RawTaggedField rawTaggedField = new RawTaggedField(1, ByteUtils.longToBytes(sourcePosition));
+                        listOffsetsPartition.unknownTaggedFields().add(rawTaggedField);
+                    }
+                    partitionDataMap.put(tp, listOffsetsPartition);
                 }
             }
         }
@@ -1103,7 +1163,7 @@ public class Fetcher<K, V> implements Closeable {
         }
     }
 
-    private List<TopicPartition> fetchablePartitions() {
+    private List<TopicPartition> fetchablePartitions(AtomicBoolean needFindTargetOffset) {
         Set<TopicPartition> exclude = new HashSet<>();
         if (nextInLineFetch != null && !nextInLineFetch.isConsumed) {
             exclude.add(nextInLineFetch.partition);
@@ -1111,8 +1171,51 @@ public class Fetcher<K, V> implements Closeable {
         for (CompletedFetch completedFetch : completedFetches) {
             exclude.add(completedFetch.partition);
         }
-        return subscriptions.fetchablePartitions(tp -> !exclude.contains(tp));
+        List<TopicPartition> topicPartitionList = subscriptions.fetchablePartitions(tp -> !exclude.contains(tp));
+        return topicPartitionList;
+//        List<TopicPartition> needFindOffsetPartition = needFindSourceTargetPartition(topicPartitionList);
+//        if (needFindOffsetPartition != null && !needFindOffsetPartition.isEmpty()) {
+//            needFindTargetOffset.set(true);
+//            System.out.printf("for test ::: needFindTargetOffset set true, needFindOffsetPartition is %s %n", needFindOffsetPartition);
+//            return needFindOffsetPartition;
+//        } else {
+//            needFindTargetOffset.set(false);
+//            return topicPartitionList;
+//        }
     }
+
+//    private List<TopicPartition> needFindSourceTargetPartition(List<TopicPartition> allTopicPartitionList) {
+//        if (subscriptions.hasAutoAssignedPartitions()) {
+//            return null;
+//        }
+//
+//        List<TopicPartition> resultPartitionList = null;
+//        for (TopicPartition topicPartition : allTopicPartitionList) {
+//            FetchPosition fetchPosition = subscriptions.position(topicPartition);
+//            if (fetchPosition == null) {
+//                throw new IllegalStateException("Missing position for fetchable partition " + topicPartition);
+//            }
+//
+//            boolean needFind = false;
+//            if (clusterChangeHandler.isRemoteTopic(topicPartition.topic())) {
+//                if (sourceTargetOffsetCacheMap.containsKey(topicPartition)) {
+//                    Pair pair = sourceTargetOffsetCacheMap.get(topicPartition);
+//                    if (pair.sourceOffset != fetchPosition.offset) {
+//                        sourceTargetOffsetCacheMap.remove(topicPartition);
+//                        needFind = true;
+//                    }
+//                } else {
+//                    needFind = true;
+//                }
+//            }
+//            if (needFind) {
+//                System.out.printf("for test ::: sourceTargetOffsetCacheMap %s, fetchPosition is %s %n", sourceTargetOffsetCacheMap, fetchPosition);
+//                resultPartitionList = resultPartitionList == null ? new ArrayList<>() : resultPartitionList;
+//                resultPartitionList.add(topicPartition);
+//            }
+//        }
+//        return resultPartitionList;
+//    }
 
     /**
      * Determine which replica to read from.
@@ -1152,14 +1255,15 @@ public class Fetcher<K, V> implements Closeable {
      * Create fetch requests for all nodes for which we have assigned partitions
      * that have no existing requests in flight.
      */
-    private Map<Node, FetchSessionHandler.FetchRequestData> prepareFetchRequests() {
+    private Map<Node, FetchSessionHandler.FetchRequestData> prepareFetchRequests(AtomicBoolean needFindTargetOffset) {
         Map<Node, FetchSessionHandler.Builder> fetchable = new LinkedHashMap<>();
 
         validatePositionsOnMetadataChange();
 
         long currentTimeMs = time.milliseconds();
 
-        for (TopicPartition partition : fetchablePartitions()) {
+        List<TopicPartition> topicPartitionList = fetchablePartitions(needFindTargetOffset);
+        for (TopicPartition partition : topicPartitionList) {
             FetchPosition position = this.subscriptions.position(partition);
             if (position == null) {
                 throw new IllegalStateException("Missing position for fetchable partition " + partition);
@@ -1196,6 +1300,7 @@ public class Fetcher<K, V> implements Closeable {
                     fetchable.put(node, builder);
                 }
 
+//                long suitableOffset = transToSuitableOffset(needFindTargetOffset.get(), position.offset, partition);
                 builder.add(partition, new FetchRequest.PartitionData(position.offset,
                     FetchRequest.INVALID_LOG_START_OFFSET, this.fetchSize,
                     position.currentLeader.epoch, Optional.empty()));
@@ -1210,6 +1315,35 @@ public class Fetcher<K, V> implements Closeable {
             reqs.put(entry.getKey(), entry.getValue().build());
         }
         return reqs;
+    }
+
+    /**
+     * 转换合适的位点
+     * 如果当前是auto方式，那么直接返回原位点
+     * 如果是assign-当前拉取的是本地topic，那么直接返回原位点
+     * 如果是assign-当前拉取的是远端topic
+     *  1.如果是需要执行寻找target位点操作，那么直接返回原位点
+     *  2.否则，需要通过sourceTargetOffsetCacheMap来获取真正需要拉取的位点
+     */
+    private long transToSuitableOffset(boolean needFindOffset, long sourceOffset, TopicPartition partition) {
+        if (subscriptions.hasAutoAssignedPartitions()) {
+            return sourceOffset;
+        }
+        if (!clusterChangeHandler.isRemoteTopic(partition.topic())) {
+            return sourceOffset;
+        }
+        if (needFindOffset) {
+            return sourceOffset;
+        } else {
+            Pair pair = sourceTargetOffsetCacheMap.get(partition);
+            if (pair.sourceOffset == sourceOffset) {
+                return pair.targetOffset;
+            } else {
+                System.out.printf("for test ::: need find source offset %d, but find cache data (sourceOffset %d, targetOffset %d) %n",
+                        sourceOffset, pair.sourceOffset, pair.targetOffset);
+                throw new RuntimeException("An unexpected exception occurred while seeking the position");
+            }
+        }
     }
 
     private Map<Node, Map<TopicPartition, FetchPosition>> regroupFetchPositionsByLeader(
@@ -1585,16 +1719,47 @@ public class Fetcher<K, V> implements Closeable {
                         // we only do validation when the message should not be skipped.
                         maybeEnsureValid(record);
 
-                        // control records are not returned to the user
-                        if (!currentBatch.isControlBatch()) {
-                            return record;
+                        if (subscriptions.hasUserAssignment() && clusterChangeHandler.isRemoteTopic(partition.topic())) {
+                            boolean cloudReturn = false;
+                            long sourceOffset = subscriptions.getOffsetIfNeedOffsetTrans(partition);
+                            long currentRecordSourceOffset = extractSourceOffset(record);
+                            if (currentRecordSourceOffset >= sourceOffset) {
+                                subscriptions.resetSourceOffset(partition, currentRecordSourceOffset + 1);
+                                cloudReturn = true;
+                            }
+                            if (currentBatch.isControlBatch()) {
+                                nextFetchOffset = record.offset() + 1;
+                                cloudReturn = false;
+                            }
+                            if (record instanceof DefaultRecord) {
+                                DefaultRecord defaultRecord = (DefaultRecord) record;
+                                defaultRecord.resetOffset(currentRecordSourceOffset);
+                            }
+                            if (cloudReturn) {
+                                return record;
+                            }
                         } else {
-                            // Increment the next fetch offset when we skip a control batch.
-                            nextFetchOffset = record.offset() + 1;
+                            // control records are not returned to the user
+                            if (!currentBatch.isControlBatch()) {
+                                return record;
+                            } else {
+                                // Increment the next fetch offset when we skip a control batch.
+                                nextFetchOffset = record.offset() + 1;
+                            }
                         }
                     }
                 }
             }
+        }
+
+        private long extractSourceOffset(Record record) {
+            Header[] headers = record.headers();
+            for (Header header : headers) {
+                if (header.key().equals(MM2.sourceOffsetHeaderKey)) {
+                    return ByteUtils.bytesToLong(header.value());
+                }
+            }
+            throw new RuntimeException("can not find header source offset");
         }
 
         private List<ConsumerRecord<K, V>> fetchRecords(int maxRecords) {
@@ -1907,6 +2072,25 @@ public class Fetcher<K, V> implements Closeable {
 
     private Set<String> topicsForPartitions(Collection<TopicPartition> partitions) {
         return partitions.stream().map(TopicPartition::topic).collect(Collectors.toSet());
+    }
+
+    private static class Pair {
+        private final long sourceOffset;
+        private final long targetOffset;
+        private Pair(long sourceOffset, long targetOffset) {
+            this.sourceOffset = sourceOffset;
+            this.targetOffset = targetOffset;
+        }
+
+        @Override
+        public String toString() {
+            StringBuilder bld = new StringBuilder();
+            bld.append("(type=Pair").
+                    append(", sourceOffset=").append(sourceOffset).
+                    append(", targetOffset=").append(targetOffset).
+                    append(")");
+            return bld.toString();
+        }
     }
 
 }

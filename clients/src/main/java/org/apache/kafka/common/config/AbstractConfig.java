@@ -155,8 +155,9 @@ public class AbstractConfig {
     }
 
     protected Object get(String key) {
-        if (!values.containsKey(key))
+        if (!values.containsKey(key)) {
             throw new ConfigException(String.format("Unknown configuration '%s'", key));
+        }
         used.add(key);
         return values.get(key);
     }

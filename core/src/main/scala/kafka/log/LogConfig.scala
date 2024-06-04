@@ -30,7 +30,6 @@ import org.apache.kafka.common.utils.{ConfigUtils, Utils}
 
 import scala.collection.{Map, mutable}
 import scala.jdk.CollectionConverters._
-
 import java.util.{Collections, Locale, Properties}
 
 object Defaults {
@@ -171,6 +170,7 @@ object LogConfig {
   val MessageTimestampDifferenceMaxMsProp = TopicConfig.MESSAGE_TIMESTAMP_DIFFERENCE_MAX_MS_CONFIG
   val MessageDownConversionEnableProp = TopicConfig.MESSAGE_DOWNCONVERSION_ENABLE_CONFIG
   val FederationModeProp = KafkaConfig.FederationModeProp
+  val FederationSeqProp = KafkaConfig.FederationSeqProp
   val FederationLocalClusterNameProp = KafkaConfig.FederationLocalClusterNameProp
   val FederationRemoteClusterNameProp = KafkaConfig.FederationRemoteClusterNameProp
 
@@ -326,6 +326,7 @@ object LogConfig {
       .define(MessageDownConversionEnableProp, BOOLEAN, Defaults.MessageDownConversionEnable, LOW,
         MessageDownConversionEnableDoc, KafkaConfig.LogMessageDownConversionEnableProp)
       .define(FederationModeProp, BOOLEAN, false, HIGH, KafkaConfig.FederationModeDoc, KafkaConfig.FederationModeProp)
+      .define(FederationSeqProp, INT, -1, HIGH, KafkaConfig.FederationSeqDoc, KafkaConfig.FederationSeqProp)
       .define(FederationLocalClusterNameProp, STRING, "", HIGH,
         KafkaConfig.FederationLocalClusterNameDoc, KafkaConfig.FederationLocalClusterNameProp)
       .define(FederationRemoteClusterNameProp, STRING, "", HIGH,

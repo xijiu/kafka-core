@@ -20,14 +20,17 @@ import org.apache.kafka.clients.ApiVersions;
 import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.clients.NodeApiVersions;
 import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.consumer.NoOffsetForPartitionException;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.IsolationLevel;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.internals.PartitionStates;
 import org.apache.kafka.common.message.OffsetForLeaderEpochResponseData.EpochEndOffset;
 import org.apache.kafka.common.utils.LogContext;
+import org.apache.kafka.common.utils.Timer;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -105,6 +108,8 @@ public class SubscriptionState {
 
     private boolean appendFederationPrefix = false;
 
+    private ClusterChangeHandler clusterChangeHandler;
+
     @Override
     public synchronized String toString() {
         return "SubscriptionState{" +
@@ -139,6 +144,10 @@ public class SubscriptionState {
         this.groupSubscription = new HashSet<>();
         this.subscribedPattern = null;
         this.subscriptionType = SubscriptionType.NONE;
+    }
+
+    public void initClusterChangeHandler(ClusterChangeHandler clusterChangeHandler) {
+        this.clusterChangeHandler = clusterChangeHandler;
     }
 
     /**
@@ -246,7 +255,7 @@ public class SubscriptionState {
         for (TopicPartition partition : partitions) {
             TopicPartitionState state = assignment.stateValue(partition);
             if (state == null)
-                state = new TopicPartitionState();
+                state = new TopicPartitionState(partition, clusterChangeHandler, this);
             partitionToState.put(partition, state);
 
             manualSubscribedTopics.add(partition.topic());
@@ -293,7 +302,7 @@ public class SubscriptionState {
         for (TopicPartition tp : assignments) {
             TopicPartitionState state = this.assignment.stateValue(tp);
             if (state == null)
-                state = new TopicPartitionState();
+                state = new TopicPartitionState(tp, clusterChangeHandler, this);
             assignedPartitionStates.put(tp, state);
         }
 
@@ -316,11 +325,15 @@ public class SubscriptionState {
     }
 
     public synchronized boolean hasAutoTopicsSubscription() {
-        return this.subscriptionType == SubscriptionType.AUTO_TOPICS;
+        return hasAutoAssignedPartitions();
     }
 
     public synchronized boolean hasNoSubscriptionOrUserAssignment() {
         return this.subscriptionType == SubscriptionType.NONE;
+    }
+
+    public synchronized boolean hasUserAssignment() {
+        return this.subscriptionType == SubscriptionType.USER_ASSIGNED;
     }
 
     public synchronized void unsubscribe() {
@@ -398,12 +411,43 @@ public class SubscriptionState {
         assignedState(tp).seekValidated(position);
     }
 
+    public long getOffsetIfNeedOffsetTrans(TopicPartition tp) {
+        TopicPartitionState state = assignedState(tp);
+        if (state.sourcePosition != null) {
+            return state.sourcePosition.offset;
+        }
+        return -1L;
+    }
+
+    public void resetSourceOffset(TopicPartition tp, long newSourceOffset) {
+        TopicPartitionState state = assignedState(tp);
+        if (state.sourcePosition != null) {
+            state.sourcePosition.offset = newSourceOffset;
+        }
+    }
+
     public void seek(TopicPartition tp, long offset) {
         seekValidated(tp, new FetchPosition(offset));
     }
 
+    /**
+     * 这个方法的入口有2个
+     * 1. {@link KafkaConsumer#seek(TopicPartition, long)} 这个是用来明确指定seek的position的
+     * 2. {@link ConsumerCoordinator#refreshCommittedOffsetsIfNeeded(Timer)} 为group模式下的刷新offset
+     *
+     */
     public void seekUnvalidated(TopicPartition tp, FetchPosition position) {
-        assignedState(tp).seekUnvalidated(position);
+        TopicPartitionState topicPartitionState = assignedState(tp);
+
+        boolean remoteTopic = clusterChangeHandler.isRemoteTopic(tp.topic());
+        boolean manualAssign = hasUserAssignment();
+
+        // 这种情况说明需要进行offset转换
+        if (remoteTopic && manualAssign) {
+            topicPartitionState.markOffsetNeedTrans();
+        } else {
+            topicPartitionState.seekUnvalidated(position);
+        }
     }
 
     synchronized void maybeSeekUnvalidated(TopicPartition tp, FetchPosition position, OffsetResetStrategy requestedResetStrategy) {
@@ -760,6 +804,9 @@ public class SubscriptionState {
     private static class TopicPartitionState {
 
         private FetchState fetchState;
+        /** 此项，只有在assign模式，且当前consumer消费远端topic的时候，才会存在；
+         * 其实也是用户可见的partition，用户操作位点时，都是针对的此选项 */
+        private FetchPosition sourcePosition;
         private FetchPosition position; // last consumed position
 
         private Long highWatermark; // the high watermark from last fetch
@@ -770,8 +817,12 @@ public class SubscriptionState {
         private Long nextRetryTimeMs;
         private Integer preferredReadReplica;
         private Long preferredReadReplicaExpireTimeMs;
+        private final ClusterChangeHandler clusterChangeHandler;
+        private final TopicPartition topicPartition;
+        private final SubscriptionState subscriptionState;
 
-        TopicPartitionState() {
+        TopicPartitionState(TopicPartition topicPartition, ClusterChangeHandler clusterChangeHandler,
+                            SubscriptionState subscriptionState) {
             this.paused = false;
             this.fetchState = FetchStates.INITIALIZING;
             this.position = null;
@@ -781,6 +832,18 @@ public class SubscriptionState {
             this.resetStrategy = null;
             this.nextRetryTimeMs = null;
             this.preferredReadReplica = null;
+            this.clusterChangeHandler = clusterChangeHandler;
+            this.topicPartition = topicPartition;
+            this.subscriptionState = subscriptionState;
+        }
+
+        private void markOffsetNeedTrans() {
+            transitionState(FetchStates.AWAIT_RESET, () -> {
+                this.sourcePosition = position;
+                this.position = null;
+                this.resetStrategy = OffsetResetStrategy.OFFSET_TRANS;
+                this.nextRetryTimeMs = null;
+            });
         }
 
         private void transitionState(FetchState newState, Runnable runIfTransitioned) {
@@ -1088,7 +1151,7 @@ public class SubscriptionState {
      * the batch from a FetchResponse. It also includes the leader epoch at the time the batch was consumed.
      */
     public static class FetchPosition {
-        public final long offset;
+        public long offset;
         final Optional<Integer> offsetEpoch;
         final Metadata.LeaderAndEpoch currentLeader;
 

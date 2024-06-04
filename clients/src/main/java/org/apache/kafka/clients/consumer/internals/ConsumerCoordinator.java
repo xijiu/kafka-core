@@ -971,7 +971,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
                 public void onFailure(RuntimeException e) {
                     pendingAsyncCommits.decrementAndGet();
                     completedOffsetCommits.add(new OffsetCommitCompletion(callback, offsets,
-                            new RetriableCommitFailedException(e)));
+                            new RetriableCommitFailedException(e), clusterChangeHandler));
                 }
             });
         }
@@ -990,7 +990,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
             public void onSuccess(Void value) {
                 if (interceptors != null)
                     interceptors.onCommit(offsets);
-                completedOffsetCommits.add(new OffsetCommitCompletion(cb, offsets, null));
+                completedOffsetCommits.add(new OffsetCommitCompletion(cb, offsets, null, clusterChangeHandler));
             }
 
             @Override
@@ -1000,7 +1000,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
                 if (e instanceof RetriableException) {
                     commitException = new RetriableCommitFailedException(e);
                 }
-                completedOffsetCommits.add(new OffsetCommitCompletion(cb, offsets, commitException));
+                completedOffsetCommits.add(new OffsetCommitCompletion(cb, offsets, commitException, clusterChangeHandler));
                 if (commitException instanceof FencedInstanceIdException) {
                     asyncCommitFenced.set(true);
                 }
@@ -1494,15 +1494,26 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
         private final Map<TopicPartition, OffsetAndMetadata> offsets;
         private final Exception exception;
 
-        private OffsetCommitCompletion(OffsetCommitCallback callback, Map<TopicPartition, OffsetAndMetadata> offsets, Exception exception) {
+        private final ClusterChangeHandler clusterChangeHandler;
+
+        private OffsetCommitCompletion(OffsetCommitCallback callback, Map<TopicPartition, OffsetAndMetadata> offsets,
+                                       Exception exception, ClusterChangeHandler clusterChangeHandler) {
             this.callback = callback;
             this.offsets = offsets;
             this.exception = exception;
+            this.clusterChangeHandler = clusterChangeHandler;
         }
 
         public void invoke() {
-            if (callback != null)
-                callback.onComplete(offsets, exception);
+            if (callback != null) {
+                Map<TopicPartition, OffsetAndMetadata> resultOffsets;
+                if (clusterChangeHandler.isFederationMode()) {
+                    resultOffsets = clusterChangeHandler.transRealToUserTopicPartition(offsets);
+                } else {
+                    resultOffsets = offsets;
+                }
+                callback.onComplete(resultOffsets, exception);
+            }
         }
     }
 
