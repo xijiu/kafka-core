@@ -19,4 +19,4 @@ RUN chmod 777 /opt/bitnami/kafka/bin/connect-mirror-maker.sh \
 
 #USER 1001
 ENTRYPOINT [ "/opt/bitnami/kafka/bin/connect-mirror-maker.sh" ]
-CMD [ "/opt/bitnami/kafka/bin/connect-mirror-maker.sh" ]
+CMD [ "/opt/bitnami/kafka/bin/connect-mirror-maker.sh ../config/mm2.properties" ]
