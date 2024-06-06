@@ -17,19 +17,19 @@ import java.util.Date;
 import java.util.List;
 import java.util.Properties;
 
-public class ConsumerTest2 {
+public class ConsumerSubscribeTest2 {
 
     private final String bootstrapConfig;
 
     private final String topic;
 
-    protected ConsumerTest2(String bootstrapConfig, String topic) {
+    protected ConsumerSubscribeTest2(String bootstrapConfig, String topic) {
         this.bootstrapConfig = bootstrapConfig;
         this.topic = topic;
     }
 
     public static void main(String[] args) {
-        ConsumerTest2 consumerTest1 = new ConsumerTest2("127.0.0.1:9093", "topic7");
+        ConsumerSubscribeTest2 consumerTest1 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topic7");
         consumerTest1.consume();
     }
 

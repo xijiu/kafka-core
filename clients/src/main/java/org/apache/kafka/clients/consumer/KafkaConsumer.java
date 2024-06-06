@@ -1129,8 +1129,12 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     if (topic == null || topic.trim().isEmpty())
                         throw new IllegalArgumentException("Topic partitions to assign to cannot have null or empty topic");
                 }
+
+                syncMetadata();
                 // transfer user partition to real partition
+                Collection<TopicPartition> userPartitions = partitions;
                 partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+                log.info("transfer partition, user partitions {}, and real partitions {}", userPartitions, partitions);
                 fetcher.clearBufferedDataForUnassignedPartitions(partitions);
 
                 // make sure the offsets of topic partitions the consumer is unsubscribing from
@@ -1144,6 +1148,15 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             }
         } finally {
             release();
+        }
+    }
+
+    /**
+     * 同步元数据，如果拿不到元数据，将会一直处于等待状态
+     */
+    private void syncMetadata() {
+        while (!updateAssignmentMetadataIfNeeded(time.timer(Long.MAX_VALUE), true)) {
+            log.warn("Still waiting for metadata");
         }
     }
 
@@ -1284,16 +1297,65 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void maybeChangeCluster() {
-        if (!clusterChangeHandler.allNodeCrashed() || !subscriptions.hasAutoTopicsSubscription()) {
+        if (!clusterChangeHandler.allNodeCrashed()) {
             return;
         }
+        if (subscriptions.hasAutoTopicsSubscription()) {
+            changeClusterUnderSubscription();
+        } else {
+            changeClusterUnderUserAssign();
+        }
+    }
+
+    private void changeClusterUnderUserAssign() {
+        clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
+            private Map<TopicPartition, SubscriptionState.FetchPosition> oldUserPartitionMap = null;
+            @Override
+            public void beforeChange() {
+                long begin = System.currentTimeMillis();
+                log.info("trigger cluster change (assign mode)");
+                Set<TopicPartition> oldAssignedPartitions = subscriptions.assignedPartitions();
+
+                Map<TopicPartition, SubscriptionState.FetchPosition> tmpOldUserPartitionMap = new HashMap<>();
+                for (TopicPartition oldAssignedPartition : oldAssignedPartitions) {
+                    SubscriptionState.FetchPosition fetchPosition = subscriptions.position(oldAssignedPartition);
+                    tmpOldUserPartitionMap.put(oldAssignedPartition, fetchPosition);
+                }
+                oldUserPartitionMap = clusterChangeHandler.transRealToUserTopicPartition(tmpOldUserPartitionMap);
+                log.info("before changeClusterUnderUserAssign, real partition {}, user partition {}",
+                        tmpOldUserPartitionMap, oldUserPartitionMap);
+                unsubscribe();
+                subscriptions.clearFederationPrefix();
+                log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
+            }
+
+            @Override
+            public void afterChange() {
+                // 首先制定要消费的partitions
+                assign(oldUserPartitionMap.keySet());
+                // 遍历所有手动指定的partition，然后指定消费位点
+                for (Map.Entry<TopicPartition, SubscriptionState.FetchPosition> entry : oldUserPartitionMap.entrySet()) {
+                    TopicPartition topicPartition = entry.getKey();
+                    SubscriptionState.FetchPosition fetchPosition = entry.getValue();
+                    if (fetchPosition != null) {
+                        seek(topicPartition, fetchPosition.offset);
+                        log.info("assign mode, re seek position, tp {}, new offset {}", topicPartition, fetchPosition.offset);
+                    } else {
+                        log.warn("assign mode, tp {}, fetchPosition is empty", topicPartition);
+                    }
+                }
+            }
+        });
+    }
+
+    private void changeClusterUnderSubscription() {
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
             private Set<String> oldSubscription = null;
             private ConsumerRebalanceListener consumerRebalanceListener = null;
             @Override
             public void beforeChange() {
                 long begin = System.currentTimeMillis();
-                log.info("trigger cluster change");
+                log.info("trigger cluster change (subscription mode)");
                 oldSubscription = subscriptions.subscription();
                 consumerRebalanceListener = subscriptions.rebalanceListener();
                 unsubscribe();
@@ -1818,8 +1880,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             Timer timer = time.timer(timeout);
             do {
                 SubscriptionState.FetchPosition position = this.subscriptions.validPosition(partition);
-                if (position != null)
+                if (position != null) {
                     return position.offset;
+                }
 
                 updateFetchPositions(timer);
                 client.poll(timer);
@@ -2019,15 +2082,24 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public List<PartitionInfo> partitionsFor(String topic, Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            if (clusterChangeHandler.isInnerTopic(topic)) {
+                return partitionsForInnerTopic(topic, timeout);
+            }
             String remoteTopic = clusterChangeHandler.toRemoteTopic(topic);
-            Cluster cluster = this.metadata.fetch();
-            List<PartitionInfo> parts = cluster.partitionsForTopic(topic);
-            List<PartitionInfo> remoteTopics = cluster.partitionsForTopic(remoteTopic);
-            if (!parts.isEmpty() && !remoteTopics.isEmpty()) {
-                parts.addAll(remoteTopics);
-                return clusterChangeHandler.transRealToUserTopicPartition(parts);
+            if (!remoteTopic.equals(topic)) {
+                Cluster cluster = this.metadata.fetch();
+                List<PartitionInfo> parts = cluster.partitionsForTopic(topic);
+                List<PartitionInfo> remoteTopics = cluster.partitionsForTopic(remoteTopic);
+                if (!parts.isEmpty() && !remoteTopics.isEmpty()) {
+                    parts.addAll(remoteTopics);
+                    return clusterChangeHandler.transRealToUserTopicPartition(parts);
+                }
+            } else {
+                // 如果元数据还没有刷新到，那么需要等待元数据同步到位后才能继续
+                updateAssignmentMetadataIfNeeded(time.timer(Long.MAX_VALUE), false);
             }
 
+            remoteTopic = clusterChangeHandler.toRemoteTopic(topic);
             List<String> topicList = new ArrayList<>();
             topicList.add(topic);
             topicList.add(remoteTopic);
@@ -2041,6 +2113,18 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         } finally {
             release();
         }
+    }
+
+    private List<PartitionInfo> partitionsForInnerTopic(String topic, Duration timeout) {
+        Cluster cluster = this.metadata.fetch();
+        List<PartitionInfo> parts = cluster.partitionsForTopic(topic);
+        if (!parts.isEmpty())
+            return parts;
+
+        Timer timer = time.timer(timeout);
+        Map<String, List<PartitionInfo>> topicMetadata = fetcher.getTopicMetadata(
+                new MetadataRequest.Builder(Collections.singletonList(topic), metadata.allowAutoTopicCreation()), timer);
+        return topicMetadata.get(topic);
     }
 
     /**

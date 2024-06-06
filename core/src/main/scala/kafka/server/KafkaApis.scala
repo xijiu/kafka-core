@@ -1251,6 +1251,7 @@ class KafkaApis(val requestChannel: RequestChannel,
               case None =>
                 buildErrorResponse(Errors.NONE, partition)
             }
+            println(s"for test ::: handleListOffsetRequestV1AndAbove response $response")
             response
           } catch {
             // NOTE: These exceptions are special cases since these error messages are typically transient or the client
@@ -1261,12 +1262,16 @@ class KafkaApis(val requestChannel: RequestChannel,
                       _ : FencedLeaderEpochException |
                       _ : KafkaStorageException |
                       _ : UnsupportedForMessageFormatException) =>
+              e.printStackTrace()
+              println(s"for test ::: OffsetNotAvailableException 1, request.header.apiVersion ${request.header.apiVersion}, e is $e")
               debug(s"Offset request with correlation id $correlationId from client $clientId on " +
                   s"partition $topicPartition failed due to ${e.getMessage}")
               buildErrorResponse(Errors.forException(e), partition)
 
             // Only V5 and newer ListOffset calls should get OFFSET_NOT_AVAILABLE
             case e: OffsetNotAvailableException =>
+              e.printStackTrace()
+              println(s"for test ::: OffsetNotAvailableException 2, request.header.apiVersion ${request.header.apiVersion}, e is $e")
               if (request.header.apiVersion >= 5) {
                 buildErrorResponse(Errors.forException(e), partition)
               } else {
@@ -1274,6 +1279,8 @@ class KafkaApis(val requestChannel: RequestChannel,
               }
 
             case e: Throwable =>
+              e.printStackTrace()
+              println(s"for test ::: OffsetNotAvailableException 3, request.header.apiVersion ${request.header.apiVersion}, e is $e")
               error("Error while responding to offset request", e)
               buildErrorResponse(Errors.forException(e), partition)
           }

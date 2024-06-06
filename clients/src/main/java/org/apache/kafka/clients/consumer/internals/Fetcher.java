@@ -1512,7 +1512,6 @@ public class Fetcher<K, V> implements Closeable {
                                              RecordBatch batch,
                                              Record record) {
         try {
-            long offset = record.offset();
             long timestamp = record.timestamp();
             Optional<Integer> leaderEpoch = maybeLeaderEpoch(batch.partitionLeaderEpoch());
             TimestampType timestampType = batch.timestampType();
@@ -1523,7 +1522,10 @@ public class Fetcher<K, V> implements Closeable {
             ByteBuffer valueBytes = record.value();
             byte[] valueByteArray = valueBytes == null ? null : Utils.toArray(valueBytes);
             V value = valueBytes == null ? null : this.valueDeserializer.deserialize(partition.topic(), headers, valueByteArray);
-            return new ConsumerRecord<>(partition.topic(), partition.partition(), offset,
+
+            TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(partition);
+            long userOffset = toUserOffset(record, partition);
+            return new ConsumerRecord<>(userPartition.topic(), userPartition.partition(), userOffset,
                                         timestamp, timestampType, record.checksumOrNull(),
                                         keyByteArray == null ? ConsumerRecord.NULL_SIZE : keyByteArray.length,
                                         valueByteArray == null ? ConsumerRecord.NULL_SIZE : valueByteArray.length,
@@ -1532,6 +1534,27 @@ public class Fetcher<K, V> implements Closeable {
             throw new SerializationException("Error deserializing key/value for partition " + partition +
                     " at offset " + record.offset() + ". If needed, please seek past the record to continue consumption.", e);
         }
+    }
+
+    /**
+     * 返回用户视角的offset，只有在当前assign模式且topic为remote时，才进行转换
+     */
+    private long toUserOffset(Record record, TopicPartition realPartition) {
+        if (subscriptions.hasUserAssignment() && clusterChangeHandler.isRemoteTopic(realPartition.topic())) {
+            return extractSourceOffset(record);
+        } else {
+            return record.offset();
+        }
+    }
+
+    private long extractSourceOffset(Record record) {
+        Header[] headers = record.headers();
+        for (Header header : headers) {
+            if (header.key().equals(MM2.sourceOffsetHeaderKey)) {
+                return ByteUtils.bytesToLong(header.value());
+            }
+        }
+        throw new RuntimeException("can not find header source offset");
     }
 
     private Optional<Integer> maybeLeaderEpoch(int leaderEpoch) {
@@ -1726,14 +1749,13 @@ public class Fetcher<K, V> implements Closeable {
                             if (currentRecordSourceOffset >= sourceOffset) {
                                 subscriptions.resetSourceOffset(partition, currentRecordSourceOffset + 1);
                                 cloudReturn = true;
+                            } else {
+                                log.debug("user assign mode, need source offset is {}, but current record offset {}",
+                                        sourceOffset, currentRecordSourceOffset);
                             }
                             if (currentBatch.isControlBatch()) {
                                 nextFetchOffset = record.offset() + 1;
                                 cloudReturn = false;
-                            }
-                            if (record instanceof DefaultRecord) {
-                                DefaultRecord defaultRecord = (DefaultRecord) record;
-                                defaultRecord.resetOffset(currentRecordSourceOffset);
                             }
                             if (cloudReturn) {
                                 return record;
@@ -1750,16 +1772,6 @@ public class Fetcher<K, V> implements Closeable {
                     }
                 }
             }
-        }
-
-        private long extractSourceOffset(Record record) {
-            Header[] headers = record.headers();
-            for (Header header : headers) {
-                if (header.key().equals(MM2.sourceOffsetHeaderKey)) {
-                    return ByteUtils.bytesToLong(header.value());
-                }
-            }
-            throw new RuntimeException("can not find header source offset");
         }
 
         private List<ConsumerRecord<K, V>> fetchRecords(int maxRecords) {

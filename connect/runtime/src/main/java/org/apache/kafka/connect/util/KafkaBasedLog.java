@@ -177,6 +177,7 @@ public class KafkaBasedLog<K, V> {
 
         // We expect that the topics will have been created either manually by the user or automatically by the herder
         List<PartitionInfo> partitionInfos = consumer.partitionsFor(topic);
+        System.out.printf("for test ::: topic %s, partitionInfos are %s %n", topic, partitionInfos);
         long started = time.nanoseconds();
         long sleepMs = 100;
         while (partitionInfos == null && time.nanoseconds() - started < CREATE_TOPIC_TIMEOUT_NS) {

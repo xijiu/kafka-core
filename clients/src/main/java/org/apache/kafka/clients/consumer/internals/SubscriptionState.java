@@ -255,7 +255,7 @@ public class SubscriptionState {
         for (TopicPartition partition : partitions) {
             TopicPartitionState state = assignment.stateValue(partition);
             if (state == null)
-                state = new TopicPartitionState(partition, clusterChangeHandler, this);
+                state = new TopicPartitionState(partition, clusterChangeHandler, this, log);
             partitionToState.put(partition, state);
 
             manualSubscribedTopics.add(partition.topic());
@@ -302,7 +302,7 @@ public class SubscriptionState {
         for (TopicPartition tp : assignments) {
             TopicPartitionState state = this.assignment.stateValue(tp);
             if (state == null)
-                state = new TopicPartitionState(tp, clusterChangeHandler, this);
+                state = new TopicPartitionState(tp, clusterChangeHandler, this, log);
             assignedPartitionStates.put(tp, state);
         }
 
@@ -444,7 +444,7 @@ public class SubscriptionState {
 
         // 这种情况说明需要进行offset转换
         if (remoteTopic && manualAssign) {
-            topicPartitionState.markOffsetNeedTrans();
+            topicPartitionState.markOffsetNeedTrans(position);
         } else {
             topicPartitionState.seekUnvalidated(position);
         }
@@ -820,9 +820,10 @@ public class SubscriptionState {
         private final ClusterChangeHandler clusterChangeHandler;
         private final TopicPartition topicPartition;
         private final SubscriptionState subscriptionState;
+        private final Logger log;
 
         TopicPartitionState(TopicPartition topicPartition, ClusterChangeHandler clusterChangeHandler,
-                            SubscriptionState subscriptionState) {
+                            SubscriptionState subscriptionState, Logger log) {
             this.paused = false;
             this.fetchState = FetchStates.INITIALIZING;
             this.position = null;
@@ -835,15 +836,18 @@ public class SubscriptionState {
             this.clusterChangeHandler = clusterChangeHandler;
             this.topicPartition = topicPartition;
             this.subscriptionState = subscriptionState;
+            this.log = log;
         }
 
-        private void markOffsetNeedTrans() {
+        private void markOffsetNeedTrans(FetchPosition position) {
             transitionState(FetchStates.AWAIT_RESET, () -> {
                 this.sourcePosition = position;
                 this.position = null;
                 this.resetStrategy = OffsetResetStrategy.OFFSET_TRANS;
                 this.nextRetryTimeMs = null;
             });
+            log.info("mark topic partition {} need transfer offset, source offset is {}",
+                    topicPartition, position.offset);
         }
 
         private void transitionState(FetchState newState, Runnable runIfTransitioned) {

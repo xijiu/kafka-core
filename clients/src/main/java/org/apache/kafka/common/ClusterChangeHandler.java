@@ -5,6 +5,7 @@ import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.config.AbstractConfig;
+import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.common.protocol.types.RawTaggedField;
 import org.apache.kafka.common.requests.MetadataResponse;
 import org.apache.kafka.common.utils.LogContext;
@@ -14,7 +15,9 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,6 +40,8 @@ public class ClusterChangeHandler {
     private volatile String federationRemoteClusterAlias;
     private volatile int federationSeq;
     private long epoch = 0;
+    private static Set<String> innerTopics = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(Topic.GROUP_METADATA_TOPIC_NAME, Topic.TRANSACTION_STATE_TOPIC_NAME)));
 
 
     public ClusterChangeHandler(Metadata metadata, AbstractConfig config, LogContext logContext) {
@@ -71,7 +76,8 @@ public class ClusterChangeHandler {
         federationLocalClusterAlias = local;
         federationRemoteClusterAlias = remote;
         federationSeq = buffer.getInt();
-        System.out.printf("for test ::: federation local cluster %s, remote cluster %s, cluster seq %d%n", federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
+        log.info("federation local cluster {}, remote cluster {}, cluster seq {}",
+                federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
     }
 
     public boolean isFederationMode() {
@@ -226,6 +232,9 @@ public class ClusterChangeHandler {
     public TopicPartition transUserToRealTopicPartition(TopicPartition userTopicPartition) {
         String topic = userTopicPartition.topic();
         int partition = userTopicPartition.partition();
+        if (isInnerTopic(topic)) {
+            return userTopicPartition;
+        }
         boolean isOriginTopic;
         if (federationSeq == 1) {
             isOriginTopic = partition % 2 == 0;
@@ -297,6 +306,9 @@ public class ClusterChangeHandler {
     public TopicPartition transRealToUserTopicPartition(TopicPartition realTopicPartition) {
         String topic = realTopicPartition.topic();
         int partition = realTopicPartition.partition();
+        if (isInnerTopic(topic)) {
+            return realTopicPartition;
+        }
         boolean isOriginTopic = !isRemoteTopic(topic);
 
         if (isOriginTopic) {
@@ -369,6 +381,10 @@ public class ClusterChangeHandler {
             return remoteTopic.substring(prefix.length());
         }
         return remoteTopic;
+    }
+
+    public boolean isInnerTopic(String topic) {
+        return topic.startsWith("mm2-") || topic.equals("heartbeats") || innerTopics.contains(topic);
     }
 
 

@@ -104,10 +104,6 @@ public class DefaultRecord implements Record {
         return offset;
     }
 
-    public void resetOffset(long offset) {
-        this.offset = offset;
-    }
-
     @Override
     public int sequence() {
         return sequence;

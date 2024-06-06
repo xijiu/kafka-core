@@ -1026,9 +1026,9 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
             return true;
 
         do {
+            // 因为sync提交会阻塞consumer的主线程，因此需要再循环中判断当前集群是否已经宕机，如果宕机，那么需要进行重试
             if (clusterChangeHandler.allNodeCrashed()) {
-                System.out.println("for test ::: current cluster crashed, offset commit failed, attempting to switch clusters. Please retry !!!!");
-                log.warn("current cluster crashed, offset commit failed, attempting to switch clusters. Please retry");
+                log.warn("current cluster crashed when offset sync commit, commit failed, attempting to switch clusters. Please retry");
                 return true;
             }
             if (coordinatorUnknown() && !ensureCoordinatorReady(timer)) {

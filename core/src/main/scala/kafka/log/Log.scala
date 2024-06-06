@@ -1749,7 +1749,7 @@ class Log(@volatile private var _dir: File,
       }
 
       // 当前是需要寻找位点对应的目标位点，那么这个时候返回虚拟的memory record
-      if (clientMetadata.get.findActualPosition()) {
+      if (clientMetadata.isDefined && clientMetadata.get.findActualPosition()) {
         val targetOffset = sourceAndTargetOffsetHandler.read(startOffset, logStartOffset)
 
         val bufferSize = 61 + 15

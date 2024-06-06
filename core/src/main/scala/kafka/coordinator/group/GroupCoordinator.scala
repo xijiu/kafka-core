@@ -1019,6 +1019,9 @@ class GroupCoordinator(val brokerId: Int,
     }
   }
 
+  /**
+   * mm2提交位点的时候，只会提交位点比当前存储位点大的记录
+   */
   private def maybeCommitOffsetsForMM2(group: GroupMetadata,
                                        memberId: String,
                                        offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
@@ -1033,8 +1036,12 @@ class GroupCoordinator(val brokerId: Int,
       if (tpSet != null && tpSet.contains(tp)) {
         result = false
       } else {
-        val localOffset = offsetMap(tp).offset
-        result = offsetMetadata.offset > localOffset
+        if (!offsetMap.contains(tp)) {
+          result = true
+        } else {
+          val localOffset = offsetMap(tp).offset
+          result = offsetMetadata.offset > localOffset
+        }
       }
       result
     })
