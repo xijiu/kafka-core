@@ -379,7 +379,7 @@ object KafkaConfig {
   val FederationSeqProp = "federation.seq"
   val FederationLocalClusterNameProp = "federation.local.cluster.name"
   val FederationRemoteClusterNameProp = "federation.remote.cluster.name"
-  var FederationOriginMode = true
+  var FederationOriginMode = false
   var FederationOriginSeq = -1
   var FederationOriginLocalClusterName = ""
   var FederationOriginRemoteClusterName = ""

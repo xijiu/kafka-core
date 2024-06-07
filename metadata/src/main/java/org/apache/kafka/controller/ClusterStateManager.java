@@ -119,6 +119,15 @@ public class ClusterStateManager {
         return currentClusterState;
     }
 
+    public static boolean isStableState() {
+        return currentClusterState == FEDERATION_STABLE;
+    }
+
+    public static boolean isDisasterState() {
+        return currentClusterState == FEDERATION_DISASTER;
+    }
+
+
     public interface ClusterStateChangeListener {
         default void beforeStateChange(ClusterState oldState, ClusterState newState) {}
         void afterStateChange(ClusterState oldState, ClusterState newState);

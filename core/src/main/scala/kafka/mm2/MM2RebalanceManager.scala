@@ -17,6 +17,7 @@
 package kafka.mm2
 
 import kafka.coordinator.group.{GroupCoordinator, GroupMetadataManager}
+import kafka.server.KafkaConfig
 import kafka.utils.{KafkaScheduler, Logging}
 import org.apache.kafka.clients.consumer.internals.ConsumerProtocol
 import org.apache.kafka.common.internals.Topic
@@ -39,10 +40,10 @@ object MM2RebalanceManager extends Logging {
 
   private val scheduler = new KafkaScheduler(threads = 1, threadNamePrefix = "mm2-rebalance-manager-")
 
-  private var rebalanceMap: Map[String, Map[String, Set[String]]] = Map.empty
   private var rebalanceAssignResultMap: Map[String, Array[Byte]] = Map.empty
-
-
+  /** 正在发生 rebalance 的 groupId，发起方会将正在发生rebalance的group注册进来，等rebalance结束后，再将其注销
+   *  如果某个group已经注销掉，也就是rebalance已经结束，那么后续如果再收到remote集群的response请求，将会直接丢弃*/
+  private var rebalancingGroups: Set[String] = Set.empty
 
   def startup(): Unit = {
     scheduler.startup()
@@ -57,14 +58,31 @@ object MM2RebalanceManager extends Logging {
     groupMetadataTopicName
   }
 
-  def getRemoteClusterMemberInfo(key: String): Option[Map[String, Set[String]]] = {
-    rebalanceMap.get(key)
+  def registerRebalancingGroup(group: String): Unit = {
+    rebalancingGroups += group
+  }
+
+  def unregisterRebalancingGroup(group: String): Unit = {
+    rebalancingGroups -= group
+
+    def shouldKeep(groupIdAndTimestamp: String): Boolean = {
+      val lastIndex = groupIdAndTimestamp.lastIndexOf('_')
+      val groupId = if (lastIndex != -1) groupIdAndTimestamp.substring(0, lastIndex) else groupIdAndTimestamp
+      !group.equals(groupId)
+    }
+
+    rebalanceAssignResultMap = rebalanceAssignResultMap.filter { case (key, _) =>
+      shouldKeep(key)
+    }
   }
 
   /**
    * 记录最新的心跳时间
    */
   def filterHeaderMsg(memRecords: MemoryRecords, topic: String): Unit = {
+    if (!KafkaConfig.FederationOriginMode) {
+      return
+    }
     println(s"for test ::: filterHeaderMsg topic $topic, memRecords $memRecords")
     if (memRecords != null) {
       memRecords.batches.forEach { batch =>
@@ -89,48 +107,61 @@ object MM2RebalanceManager extends Logging {
     val timestamp = ByteBuffer.wrap(headers(0).value()).getLong()
 
     val groupId: String = GroupMetadataManager.readMessageKey(record.key()).key.toString
-
     val groupMetadata = GroupMetadataManager.readGroupMessageValue(groupId, record.value(), Time.SYSTEM)
-
     val allMembers = groupMetadata.allMemberMetadata
+    info(s"receive remote cluster federation rebalance request, group $groupId, remote cluster members $allMembers")
 
+    var rebalanceMemberMap: Map[String, Set[String]] = Map.empty
     if (allMembers == null || allMembers.isEmpty) {
-      rebalanceMap += ((groupId + "_" + timestamp) -> Map.empty)
-      println(s"for test ::: filterHeaderMsg filterHeaderMsg empty member, groupId $groupId, timestamp $timestamp")
+      info(s"filter header msg, empty member, groupId $groupId, timestamp $timestamp")
     } else {
       allMembers.foreach(member => {
         val buffer = ByteBuffer.wrap(member.metadata("range"))
         ConsumerProtocol.deserializeVersion(buffer)
         val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
-        val key = groupId + "_" + timestamp
 
-        rebalanceMap.get(key) match {
-          case Some(innerMap) =>
-            rebalanceMap = rebalanceMap + (key -> (innerMap + (member.memberId -> topics.asScala.toSet)))
-          case None =>
-            rebalanceMap = rebalanceMap + (key -> Map(member.memberId -> topics.asScala.toSet))
+        if (rebalanceMemberMap.contains(member.memberId)) {
+          val newSet = rebalanceMemberMap(member.memberId) ++ topics.asScala.toSet
+          rebalanceMemberMap += member.memberId -> newSet
+        } else {
+          rebalanceMemberMap += member.memberId -> topics.asScala.toSet
         }
       })
-      println(s"for test ::: filterHeaderMsg filterHeaderMsg 222 curr rebalanceMap $rebalanceMap")
+      info(s"filter header msg, curr rebalance member map content $rebalanceMemberMap")
     }
-
 
     // 异步调用rebalance
     scheduler.schedule("federation_rebalance", () => {
       val coordinator = GroupCoordinator.singleGroupCoordinator
       val currGroupMetadata = coordinator.groupManager.getOrMaybeCreateGroup(groupId, createIfNotExist = true).get
+      currGroupMetadata.setRemoteClusterRebalanceMemberMap(rebalanceMemberMap)
       coordinator.maybePrepareRebalance(currGroupMetadata, "federation rebalance", groupId + "_" + timestamp)
-      println(s"for test ::: prepare rebalance group $groupId")
+      info(s"prepare ack rebalance request, group $groupId")
     })
   }
 
   private def operateRebalanceResponseMsg(record: Record): Unit = {
+    // 响应的header的内容是这样分布的
+    // ---------------------------------------------------------------------
+    // |           |             key             |          value         |
+    // ---------------------------------------------------------------------
+    // | header[0] | FederationRebalanceResponse | 二进制的rebalance制定方案 |
+    // ---------------------------------------------------------------------
+    // | header[1] | groupId_timestamp           |          empty          |
+    // ---------------------------------------------------------------------
     val headers = record.headers()
-    println(s"for test ::: operateRebalanceResponseMsg 22 groupAndTimestamp ${headers(1).key()}")
-    rebalanceAssignResultMap += headers(1).key() -> headers(0).value()
+    val groupIdAndTimestamp = headers(1).key()
+    val lastIndex = groupIdAndTimestamp.lastIndexOf('_')
+    val groupId = if (lastIndex != -1) groupIdAndTimestamp.substring(0, lastIndex) else groupIdAndTimestamp
+    if (rebalancingGroups.contains(groupId)) {
+      println(s"for test ::: operateRebalanceResponseMsg 22 groupAndTimestamp ${headers(1).key()}")
+      rebalanceAssignResultMap += headers(1).key() -> headers(0).value()
+    } else {
+      info(s"receive groupIdAndTimestamp $groupIdAndTimestamp, but the group rebalance has finished")
+    }
   }
 
-  def tryReadRebalanceAssign(groupAndTimestamp: String): Array[Byte] = {
+  def tryReadAndRemoveRebalanceAssign(groupAndTimestamp: String): Array[Byte] = {
     if (rebalanceAssignResultMap.contains(groupAndTimestamp)) {
       val result = rebalanceAssignResultMap.get(groupAndTimestamp)
       rebalanceAssignResultMap -= groupAndTimestamp

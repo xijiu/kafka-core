@@ -34,6 +34,15 @@ import java.util.concurrent.ConcurrentHashMap
 import scala.collection.{Map, Seq, immutable, mutable}
 import scala.jdk.CollectionConverters._
 
+
+sealed trait FederationRebalanceState
+/** 初始状态，表明没有在执行rebalance */
+case object Idle extends FederationRebalanceState
+/** 表明正在执行rebalance */
+case object Rebalancing extends FederationRebalanceState
+/** 表明需要打断当前执行 */
+case object StopRebalance extends FederationRebalanceState
+
 private[group] sealed trait GroupState {
   val validPreviousStates: Set[GroupState]
 }
@@ -106,20 +115,20 @@ private[group] case object Dead extends GroupState {
 }
 
 /**
-  * Group has no more members, but lingers until all offsets have expired. This state
-  * also represents groups which use Kafka only for offset commits and have no members.
-  *
-  * action: respond normally to join group from new members
-  *         respond to sync group with UNKNOWN_MEMBER_ID
-  *         respond to heartbeat with UNKNOWN_MEMBER_ID
-  *         respond to leave group with UNKNOWN_MEMBER_ID
-  *         respond to offset commit with UNKNOWN_MEMBER_ID
-  *         allow offset fetch requests
-  * transition: last offsets removed in periodic expiration task => Dead
-  *             join group from a new member => PreparingRebalance
-  *             group is removed by partition emigration => Dead
-  *             group is removed by expiration => Dead
-  */
+ * Group has no more members, but lingers until all offsets have expired. This state
+ * also represents groups which use Kafka only for offset commits and have no members.
+ *
+ * action: respond normally to join group from new members
+ *         respond to sync group with UNKNOWN_MEMBER_ID
+ *         respond to heartbeat with UNKNOWN_MEMBER_ID
+ *         respond to leave group with UNKNOWN_MEMBER_ID
+ *         respond to offset commit with UNKNOWN_MEMBER_ID
+ *         allow offset fetch requests
+ * transition: last offsets removed in periodic expiration task => Dead
+ *             join group from a new member => PreparingRebalance
+ *             group is removed by partition emigration => Dead
+ *             group is removed by expiration => Dead
+ */
 private[group] case object Empty extends GroupState {
   val validPreviousStates: Set[GroupState] = Set(PreparingRebalance)
 }
@@ -180,11 +189,11 @@ case class GroupSummary(state: String,
                         members: List[MemberSummary])
 
 /**
-  * We cache offset commits along with their commit record offset. This enables us to ensure that the latest offset
-  * commit is always materialized when we have a mix of transactional and regular offset commits. Without preserving
-  * information of the commit record offset, compaction of the offsets topic itself may result in the wrong offset commit
-  * being materialized.
-  */
+ * We cache offset commits along with their commit record offset. This enables us to ensure that the latest offset
+ * commit is always materialized when we have a mix of transactional and regular offset commits. Without preserving
+ * information of the commit record offset, compaction of the offsets topic itself may result in the wrong offset commit
+ * being materialized.
+ */
 case class CommitRecordMetadataAndOffset(appendedBatchOffset: Option[Long], offsetAndMetadata: OffsetAndMetadata) {
   def olderThan(that: CommitRecordMetadataAndOffset): Boolean = appendedBatchOffset.get < that.appendedBatchOffset.get
 }
@@ -230,6 +239,10 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   private var federationRebalanceKey: String = null
   private var federationGroupAssignment: Map[String, Array[Byte]] = null
   private var federationGroupTopicPartition: mutable.Set[TopicPartition] = null
+  @volatile
+  private var federationRebalanceState: FederationRebalanceState = Idle
+  private var remoteClusterRebalanceMemberMap: Map[String, Set[String]] = null
+
 
   // When protocolType == `consumer`, a set of subscribed topics is maintained. The set is
   // computed when a new generation is created or when the group is restored from the log.
@@ -252,6 +265,37 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   def isConsumerGroup: Boolean = protocolType.contains(ConsumerProtocol.PROTOCOL_TYPE)
   def setFederationRebalanceKey(federationRebalanceKey: String): Unit = {
     this.federationRebalanceKey = federationRebalanceKey
+  }
+
+  def updateFederationRebalanceState(federationRebalanceState: FederationRebalanceState): Unit = {
+    synchronized {
+      this.federationRebalanceState = federationRebalanceState
+    }
+  }
+
+  def setRemoteClusterRebalanceMemberMap(memberMap: Map[String, Set[String]]): Unit = {
+    this.remoteClusterRebalanceMemberMap = memberMap
+  }
+
+  def getRemoteClusterRebalanceMemberMap: Map[String, Set[String]] = {
+    this.remoteClusterRebalanceMemberMap
+  }
+
+
+  def needStopFederationRebalance(): Boolean = {
+    this.federationRebalanceState == StopRebalance
+  }
+
+  def markFederationRebalanceStop(): Unit = {
+    this.federationRebalanceState = StopRebalance
+  }
+
+  def markFederationRebalanceFinished(): Unit = {
+    this.federationRebalanceState = Idle
+  }
+
+  def isFederationRebalancing(): Boolean = {
+    this.federationRebalanceState == Rebalancing
   }
 
   def getFederationRebalanceKey(): String = {
@@ -305,11 +349,11 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   }
 
   /**
-    * Check whether current leader is rejoined. If not, try to find another joined member to be
-    * new leader. Return false if
-    *   1. the group is currently empty (has no designated leader)
-    *   2. no member rejoined
-    */
+   * Check whether current leader is rejoined. If not, try to find another joined member to be
+   * new leader. Return false if
+   *   1. the group is currently empty (has no designated leader)
+   *   2. no member rejoined
+   */
   def maybeElectNewJoinedLeader(): Boolean = {
     leaderId.exists { currentLeaderId =>
       val currentLeader = get(currentLeaderId)
@@ -336,9 +380,9 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   }
 
   /**
-    * [For static members only]: Replace the old member id with the new one,
-    * keep everything else unchanged and return the updated member.
-    */
+   * [For static members only]: Replace the old member id with the new one,
+   * keep everything else unchanged and return the updated member.
+   */
   def replaceGroupInstance(oldMemberId: String,
                            newMemberId: String,
                            groupInstanceId: Option[String]): MemberMetadata = {
@@ -451,10 +495,10 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   }
 
   /**
-    * Verify the member.id is up to date for static members. Return true if both conditions met:
-    *   1. given member is a known static member to group
-    *   2. group stored member.id doesn't match with given member.id
-    */
+   * Verify the member.id is up to date for static members. Return true if both conditions met:
+   *   1. given member is a known static member to group
+   *   2. group stored member.id doesn't match with given member.id
+   */
   def isStaticMemberFenced(memberId: String,
                            groupInstanceId: Option[String],
                            operation: String): Boolean = {
@@ -577,8 +621,8 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
   }
 
   /**
-    * @return true if a sync callback actually performs.
-    */
+   * @return true if a sync callback actually performs.
+   */
   def maybeInvokeSyncCallback(member: MemberMetadata,
                               syncGroupResult: SyncGroupResult): Boolean = {
     if (member.isAwaitingSync) {
@@ -611,9 +655,9 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
     if (is(Dead) || is(PreparingRebalance))
       throw new IllegalStateException("Cannot obtain member metadata for group in state %s".format(state))
     members.map{ case (memberId, memberMetadata) => new JoinGroupResponseMember()
-        .setMemberId(memberId)
-        .setGroupInstanceId(memberMetadata.groupInstanceId.orNull)
-        .setMetadata(memberMetadata.metadata(protocolName.get))
+      .setMemberId(memberId)
+      .setGroupInstanceId(memberMetadata.groupInstanceId.orNull)
+      .setMetadata(memberMetadata.metadata(protocolName.get))
     }.toList
   }
 
@@ -654,8 +698,8 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
       case Some(stagedOffset) if offsetWithCommitRecordMetadata.offsetAndMetadata == stagedOffset =>
         pendingOffsetCommits.remove(topicPartition)
       case _ =>
-        // The pendingOffsetCommits for this partition could be empty if the topic was deleted, in which case
-        // its entries would be removed from the cache by the `removeOffsets` method.
+      // The pendingOffsetCommits for this partition could be empty if the topic was deleted, in which case
+      // its entries would be removed from the cache by the `removeOffsets` method.
     }
   }
 
@@ -698,7 +742,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
         if (pendingOffsets.isEmpty)
           pendingTransactionalOffsetCommits.remove(producerId)
       case _ =>
-        // We may hit this case if the partition in question has emigrated already.
+      // We may hit this case if the partition in question has emigrated already.
     }
   }
 
@@ -710,7 +754,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
           && pendingOffset(topicPartition).offsetAndMetadata == commitRecordMetadataAndOffset.offsetAndMetadata)
           pendingOffset.update(topicPartition, commitRecordMetadataAndOffset)
       case _ =>
-        // We may hit this case if the partition in question has emigrated.
+      // We may hit this case if the partition in question has emigrated.
     }
   }
 
@@ -774,7 +818,7 @@ private[group] class GroupMetadata(val groupId: String, initialState: GroupState
       offsets.filter {
         case (topicPartition, commitRecordMetadataAndOffset) =>
           !subscribedTopics.contains(topicPartition.topic()) &&
-          !pendingOffsetCommits.contains(topicPartition) && {
+            !pendingOffsetCommits.contains(topicPartition) && {
             commitRecordMetadataAndOffset.offsetAndMetadata.expireTimestamp match {
               case None =>
                 // current version with no per partition retention

@@ -352,7 +352,8 @@ class GroupMetadataManager(brokerId: Int,
                    offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
                    responseCallback: immutable.Map[TopicPartition, Errors] => Unit,
                    producerId: Long = RecordBatch.NO_PRODUCER_ID,
-                   producerEpoch: Short = RecordBatch.NO_PRODUCER_EPOCH): Unit = {
+                   producerEpoch: Short = RecordBatch.NO_PRODUCER_EPOCH,
+                   ignorePartitionMap: immutable.Map[TopicPartition, OffsetAndMetadata] = null): Unit = {
     // first filter out partitions with offset metadata size exceeding limit
     val filteredOffsetMetadata = offsetMetadata.filter { case (_, offsetAndMetadata) =>
       validateOffsetMetadataLength(offsetAndMetadata.metadata)
@@ -365,12 +366,20 @@ class GroupMetadataManager(brokerId: Int,
           s"should be avoided.")
     }
 
+    def ignoreResultMap(): immutable.Map[TopicPartition, Errors] = {
+      if (ignorePartitionMap != null) {
+        ignorePartitionMap.map { case (k, _) => k -> Errors.NONE }
+      } else {
+        Map.empty[TopicPartition, Errors].toMap
+      }
+    }
+
     val isTxnOffsetCommit = producerId != RecordBatch.NO_PRODUCER_ID
     // construct the message set to append
     if (filteredOffsetMetadata.isEmpty) {
       // compute the final error codes for the commit response
       val commitStatus = offsetMetadata.map { case (k, _) => k -> Errors.OFFSET_METADATA_TOO_LARGE }
-      responseCallback(commitStatus)
+      responseCallback(commitStatus ++ ignoreResultMap())
     } else {
       getMagic(partitionFor(group.groupId)) match {
         case Some(magicValue) =>
@@ -465,7 +474,7 @@ class GroupMetadataManager(brokerId: Int,
             }
 
             // finally trigger the callback logic passed from the API layer
-            responseCallback(commitStatus)
+            responseCallback(commitStatus ++ ignoreResultMap())
           }
 
           if (isTxnOffsetCommit) {
@@ -485,7 +494,7 @@ class GroupMetadataManager(brokerId: Int,
           val commitStatus = offsetMetadata.map { case (topicPartition, _) =>
             (topicPartition, Errors.NOT_COORDINATOR)
           }
-          responseCallback(commitStatus)
+          responseCallback(commitStatus ++ ignoreResultMap())
       }
     }
   }

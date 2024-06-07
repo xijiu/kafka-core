@@ -918,6 +918,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         try {
             Set<String> subscriptionTopics = this.subscriptions.subscription();
             Set<String> toUserTopics = clusterChangeHandler.removeFederationTopics(subscriptionTopics);
+            log.info("real subscription topics are {}, to user subscription topics are {}", subscriptionTopics, toUserTopics);
             return Collections.unmodifiableSet(toUserTopics);
         } finally {
             release();
@@ -1515,7 +1516,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void commitSync(Duration timeout) {
-        commitSync(subscriptions.allConsumed(), timeout);
+        commitSync(subscriptions.allConsumed(), timeout, false);
     }
 
     /**
@@ -1563,7 +1564,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void commitSync(final Map<TopicPartition, OffsetAndMetadata> offsets) {
-        commitSync(offsets, Duration.ofMillis(defaultApiTimeoutMs));
+        commitSync(offsets, Duration.ofMillis(defaultApiTimeoutMs), true);
     }
 
     /**
@@ -1611,10 +1612,16 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void commitSync(Map<TopicPartition, OffsetAndMetadata> offsets, final Duration timeout) {
+        commitSync(offsets, timeout, true);
+    }
+
+    private void commitSync(Map<TopicPartition, OffsetAndMetadata> offsets, final Duration timeout, boolean userSpecified) {
         acquireAndEnsureOpen();
         try {
             // trans to real partition
-            offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+            if (userSpecified) {
+                offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+            }
             maybeThrowInvalidGroupIdException();
             offsets.forEach(this::updateLastSeenEpochIfNewer);
             if (!coordinator.commitOffsetsSync(new HashMap<>(offsets), time.timer(timeout))) {

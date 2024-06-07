@@ -480,8 +480,11 @@ public class MirrorSourceConnector extends SourceConnector {
     }
 
     boolean shouldReplicateTopic(String topic) {
-//        return (topicFilter.shouldReplicateTopic(topic))
-//                && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
+        // 这里需要同步__consumer_offset的数据，其实只是需要将带有header的消息发送给对端集群
+        // 对端集群也并不会存储这条消息，只是通过此来获取rebalance中member的内容
+        if (topic.equals(Topic.GROUP_METADATA_TOPIC_NAME)) {
+            return true;
+        }
         return (topicFilter.shouldReplicateTopic(topic) || isHeartbeatTopic(topic))
             && !replicationPolicy.isInternalTopic(topic) && !isCycle(topic);
     }

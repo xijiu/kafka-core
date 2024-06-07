@@ -33,8 +33,10 @@ import org.apache.kafka.common.message.LeaveGroupRequestData.MemberIdentity
 import org.apache.kafka.common.metrics.Metrics
 import org.apache.kafka.common.metrics.stats.Meter
 import org.apache.kafka.common.protocol.{ApiKeys, Errors}
+import org.apache.kafka.common.record.RecordBatch
 import org.apache.kafka.common.requests._
 import org.apache.kafka.common.utils.Time
+import org.apache.kafka.controller.ClusterStateManager
 
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream, ObjectInputStream, ObjectOutputStream}
 import java.nio.ByteBuffer
@@ -627,13 +629,6 @@ class GroupCoordinator(val brokerId: Int,
                 assignment = groupAssignment ++ missing.map(_ -> Array.empty[Byte]).toMap
               }
 
-
-//              if (protocolType.get.equals("consumer")) {
-//                val javaAssignment = RebalanceTools.test(group.allMembers.asJava)
-//                assignment = javaAssignment.asScala.toMap
-//              }
-
-
               if (missing != null && missing.nonEmpty) {
                 warn(s"Setting empty assignments for members $missing of ${group.groupId} for generation ${group.generationId}")
               }
@@ -1030,6 +1025,7 @@ class GroupCoordinator(val brokerId: Int,
     val tpSet = group.getFederationGroupTopicPartition()
     val offsetMap = group.allOffsets
     val validPartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
+    val ignorePartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
     offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) => validPartitionMap.put(topicPartition, offsetAndMetadata) }
     validPartitionMap.filterInPlace((tp, offsetMetadata) => {
       var result: Boolean = false
@@ -1037,16 +1033,22 @@ class GroupCoordinator(val brokerId: Int,
         result = false
       } else {
         if (!offsetMap.contains(tp)) {
-          result = true
+          result = false
         } else {
           val localOffset = offsetMap(tp).offset
           result = offsetMetadata.offset > localOffset
         }
       }
+      if (!result) {
+        ignorePartitionMap += tp -> offsetMetadata
+        info(s"ignore offset commit, group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
+      }
       result
     })
 
-    groupManager.storeOffsets(group, memberId, validPartitionMap.toMap, responseCallback)
+    groupManager.storeOffsets(
+      group, memberId, validPartitionMap.toMap, responseCallback,
+      RecordBatch.NO_PRODUCER_ID, RecordBatch.NO_PRODUCER_EPOCH, ignorePartitionMap.toMap)
   }
 
   def handleFetchOffsets(groupId: String, requireStable: Boolean, partitions: Option[Seq[TopicPartition]] = None):
@@ -1375,9 +1377,27 @@ class GroupCoordinator(val brokerId: Int,
   }
 
   def maybePrepareRebalance(group: GroupMetadata, reason: String, federationRebalanceKey: String = null): Unit = {
+    // 如果发现本地集群的group也在执行rebalance操作，那么集群seq-1的优先级要高于seq-2的
+    // 此时如果是seq-2，那么需要打断正在执行rebalance操作的线程
+    // 此时如果是seq-1，那么不需要响应此请求
+    if (KafkaConfig.FederationOriginMode && federationRebalanceKey != null) {
+      if (group.isFederationRebalancing()) {
+        if (KafkaConfig.FederationOriginSeq == 1) {
+          info(s"receive remote cluster federation rebalance request, but current cluster is rebalancing, " +
+            s"and current cluster seq is ${KafkaConfig.FederationOriginSeq}, group is $group, so just ignore")
+          return
+        } else {
+          info(s"receive remote cluster federation rebalance request, but current cluster is rebalancing, " +
+            s"and current cluster seq is ${KafkaConfig.FederationOriginSeq}, group is $group, " +
+            s"so need interrupt current cluster rebalancing")
+          group.markFederationRebalanceStop()
+        }
+      }
+    }
+
     group.inLock {
       if (group.canRebalance) {
-        println(s"for test ::: maybePrepareRebalance, group ${group.groupId}, reason $reason, federationRebalanceKey $federationRebalanceKey")
+        info(s"maybePrepareRebalance, group ${group.groupId}, reason $reason, federationRebalanceKey $federationRebalanceKey")
         group.setFederationRebalanceKey(federationRebalanceKey)
         prepareRebalance(group, reason)
       }
@@ -1489,9 +1509,11 @@ class GroupCoordinator(val brokerId: Int,
           info(s"Stabilized group ${group.groupId} generation ${group.generationId} " +
             s"(${Topic.GROUP_METADATA_TOPIC_NAME}-${partitionFor(group.groupId)}) with ${group.size} members")
 
-          operateFederationRebalance(group)
+          val rebalanceResult = operateFederationRebalance(group)
 
+          // 下面的逻辑就要向每个准备join group的consumer发送response，标记着rebalance的第一阶段结束
           // trigger the awaiting join group response callback for all the members after rebalancing
+          val error = if (rebalanceResult) Errors.NONE else Errors.COORDINATOR_NOT_AVAILABLE
           for (member <- group.allMemberMetadata) {
             val joinResult = JoinGroupResult(
               members = if (group.isLeader(member.memberId)) {
@@ -1504,53 +1526,57 @@ class GroupCoordinator(val brokerId: Int,
               protocolType = group.protocolType,
               protocolName = group.protocolName,
               leaderId = group.leaderOrNull,
-              error = Errors.NONE)
+              error)
 
             group.maybeInvokeJoinCallback(member, joinResult)
-            completeAndScheduleNextHeartbeatExpiration(group, member)
-            member.isNew = false
-
-            group.addPendingSyncMember(member.memberId)
+            if (error == Errors.NONE) {
+              completeAndScheduleNextHeartbeatExpiration(group, member)
+              member.isNew = false
+              group.addPendingSyncMember(member.memberId)
+            }
           }
 
-          schedulePendingSync(group)
+          if (error == Errors.NONE) {
+            schedulePendingSync(group)
+          }
         }
       }
-
-      // 回调结束后，需要将标记位置空
-      group.setFederationRebalanceKey(null)
     }
   }
 
-  private def operateFederationRebalance(groupMetadata: GroupMetadata): Unit = {
-//    if (1 == 1) {
-//      return
-//    }
-    // mm2的协议是connect， 而客户端连接过来的协议是consumer
-    if (groupMetadata.protocolType.get.equals("connect")) {
-      return
+  private def operateFederationRebalance(groupMetadata: GroupMetadata): Boolean = {
+    // 1. 如果当前是单机模式，那么直接返回，不做后续操作
+    // 2. 只处理consumer协议类型的。mm2的协议是connect，而客户端连接过来的协议是consumer
+    // 3. 当前集群状态如果是灾难状态，那么立即返回
+    if (!KafkaConfig.FederationOriginMode
+      || groupMetadata.protocolType.get.equals("connect")
+      || ClusterStateManager.isDisasterState) {
+      return true
     }
-    println(s"for test ::: operateFederationRebalance group ${groupMetadata.groupId}")
 
+    if (!ClusterStateManager.isStableState) {
+      return false
+    }
 
-    // 这种case下，需要向remote集群发送当前已经加入组的本地集群member信息
+    // 这种case下，rebalance由本集群发起，并向remote集群发送当前已经加入组的本地集群member信息，继而由remote集群来制定
+    // 全局的rebalance方案，然后再将rebalance方案发送给本地集群，从而完成联邦rebalance的效果
     if (groupMetadata.getFederationRebalanceKey() == null) {
-      sendRebalanceInfoToRemoteCluster(groupMetadata)
+      info(s"current cluster active operate federation rebalance, group ${groupMetadata.groupId}")
+      requestRebalanceInfoToRemoteCluster(groupMetadata)
     } else {
+      info(s"current cluster passive operate federation rebalance, group ${groupMetadata.groupId}")
       // 这种case下，是对上一种case的响应
-      ackRebalanceInfoToRemoteCluster(groupMetadata)
+      responseRebalanceInfo(groupMetadata)
     }
   }
 
-  private def ackRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Unit = {
+  private def responseRebalanceInfo(groupMetadata: GroupMetadata): Boolean = {
     val beginTime = System.currentTimeMillis()
     val groupIdAndTimestampKey: String = groupMetadata.getFederationRebalanceKey()
-    println(s"for test ::: ackRebalanceInfoToRemoteCluster group ${groupMetadata.groupId}, RebalanceKey $groupIdAndTimestampKey")
-    //    val lastPart = key.split("_").last
-    //    val timestamp = lastPart.substring(0, lastPart.length - 1).toLong
 
-    val remoteMemberInfo = MM2RebalanceManager.getRemoteClusterMemberInfo(groupIdAndTimestampKey).get
-    println(s"for test ::: ackRebalanceInfoToRemoteCluster remoteMemberInfo $remoteMemberInfo")
+    val remoteMemberInfo = groupMetadata.getRemoteClusterRebalanceMemberMap
+    info(s"passive federation rebalance, group ${groupMetadata.groupId}, " +
+      s"rebalance key $groupIdAndTimestampKey, remote members info $remoteMemberInfo")
     val javaLocalMemberInfo: util.Map[String, util.Set[String]] = new util.HashMap
 
     groupMetadata.allMemberMetadata.foreach(member => {
@@ -1579,7 +1605,7 @@ class GroupCoordinator(val brokerId: Int,
       KafkaConfig.FederationOriginLocalClusterName,
       KafkaConfig.FederationOriginRemoteClusterName)
 
-    println(s"for test ::: current federation cluster rebalance strategy finished, " +
+    info(s"current federation cluster rebalance strategy make finished, " +
       s"local members $javaLocalMemberInfo and remote members $javaRemoteMemberInfo and topic partition $javaTopicAndPartitionNumMap" +
       s"${KafkaConfig.FederationOriginLocalClusterName}: ${assign.getLocalMemberAndPartitionMap} and " +
       s"${KafkaConfig.FederationOriginRemoteClusterName}: ${assign.getRemoteMemberAndPartitionMap}")
@@ -1618,19 +1644,95 @@ class GroupCoordinator(val brokerId: Int,
       }
     }, headers)
 
-    println(s"for test ::: assign finish, time cost ${System.currentTimeMillis() - beginTime}")
+    // 回调结束后，需要将标记位置空
+    groupMetadata.setFederationRebalanceKey(null)
+    groupMetadata.markFederationRebalanceFinished()
+    groupMetadata.setRemoteClusterRebalanceMemberMap(null)
+    info(s"federation rebalance assign finish, time cost ${System.currentTimeMillis() - beginTime}")
+    true
   }
 
-  private def sendRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Unit = {
+  private def requestRebalanceInfoToRemoteCluster(groupMetadata: GroupMetadata): Boolean = {
     val beginTime = System.currentTimeMillis()
     val timeFlag = beginTime
+
+    if (groupMetadata.needStopFederationRebalance()) {
+      return false
+    }
+    groupMetadata.updateFederationRebalanceState(Rebalancing)
+    MM2RebalanceManager.registerRebalancingGroup(groupMetadata.groupId)
+    sendFederationRebalanceRequest(groupMetadata, timeFlag)
+    info(s"federation rebalance send local msg record, time cost ${System.currentTimeMillis() - beginTime}")
+
+    var result: Boolean = false
+    var costTimeWait: Long = 0L
+    // 接下来开始等待remote cluster的response，如果remote集群不能正常响应，那么本地rebalance将无法完成
+    var byteArray: Array[Byte] = null
+    while (byteArray == null && isActive.get() && ClusterStateManager.isStableState
+      && costTimeWait < 60000L && !groupMetadata.needStopFederationRebalance()) {
+
+      byteArray = MM2RebalanceManager.tryReadAndRemoveRebalanceAssign(groupMetadata.groupId + "_" + timeFlag)
+      if (byteArray == null) {
+        Thread.sleep(500)
+        costTimeWait = System.currentTimeMillis() - beginTime
+        println(s"for test ::: federation rebalance, waiting status, but not received remote cluster ack, time cost $costTimeWait")
+        info(s"federation rebalance, waiting status, but not received remote cluster ack, time cost $costTimeWait")
+      } else {
+        val costTimeReceive = System.currentTimeMillis() - beginTime
+        println(s"for test ::: federation rebalance, succeed received remote cluster ack, time cost $costTimeReceive")
+        info(s"federation rebalance, succeed received remote cluster ack, time cost $costTimeReceive")
+        val byteArrayInputStream = new ByteArrayInputStream(byteArray)
+        val objectInputStream = new ObjectInputStream(byteArrayInputStream)
+        val assignMap = objectInputStream.readObject().asInstanceOf[util.Map[String, util.Set[TopicPartition]]]
+        objectInputStream.close()
+
+        println(s"for test ::: received remote assign $assignMap")
+        info(s"federation rebalance, receive remote cluster assign $assignMap")
+        val javaAssignment = RebalanceTools.protocolTrans(assignMap)
+        val groupAssignment = javaAssignment.asScala.toMap
+
+        val federationGroupTopicPartition: mutable.Set[TopicPartition] = mutable.Set()
+        assignMap.values().forEach(s => s.forEach(tp => federationGroupTopicPartition.add(tp)))
+        groupMetadata.setFederationGroupAssignment(groupAssignment, federationGroupTopicPartition)
+        groupManager.storeGroup(groupMetadata, groupAssignment, error => {
+          if (error != Errors.NONE) {
+            // we failed to write the empty group metadata. If the broker fails before another rebalance,
+            // the previous generation written to the log will become active again (and most likely timeout).
+            // This should be safe since there are no active members in an empty generation, so we just warn.
+            warn(s"add msg header, Failed to write empty metadata for group ${groupMetadata.groupId}: ${error.message}")
+          }
+        })
+        result = true
+      }
+    }
+
+    if (costTimeWait >= 60000L) {
+      info(s"federation rebalance timeout, while notify consumer to retry, groupMetadata $groupMetadata")
+    }
+
+    if (groupMetadata.isFederationRebalancing()) {
+      groupMetadata.markFederationRebalanceFinished()
+    }
+    // 注销掉，后续再有这个group的response，那么直接丢弃掉
+    MM2RebalanceManager.unregisterRebalancingGroup(groupMetadata.groupId)
+    val costTimeGlobal = System.currentTimeMillis() - beginTime
+    println(s"for test ::: federation rebalance finished, time cost $costTimeGlobal")
+    info(s"federation rebalance, received remote ack and finished, time cost $costTimeGlobal")
+
+    result
+  }
+
+  /**
+   * 向remote cluster发送需要进行rebalance的请求
+   */
+  private def sendFederationRebalanceRequest(groupMetadata: GroupMetadata, timestamp: Long): Unit = {
     val headers: Array[Header] = Array(new Header {
       override def key(): String = MM2RebalanceManager.rebalanceRequestKey
 
       override def value(): Array[Byte] = {
         // 使用 ByteBuffer 将 Long 转换为字节数组
         val byteBuffer: ByteBuffer = ByteBuffer.allocate(java.lang.Long.BYTES)
-        byteBuffer.putLong(timeFlag)
+        byteBuffer.putLong(timestamp)
         byteBuffer.array()
       }
     })
@@ -1640,6 +1742,7 @@ class GroupCoordinator(val brokerId: Int,
       ConsumerProtocol.deserializeVersion(buffer)
       val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
       println(s"for test ::: sendRebalanceInfoToRemoteCluster memberId ${member.memberId}, topics $topics")
+      info(s"group ${groupMetadata.groupId} prepare rebalance, memberId ${member.memberId}, contains topics $topics")
     })
 
     val groupAssignment: Map[String, Array[Byte]] = groupMetadata.allMemberMetadata.map(member => member.memberId -> member.assignment).toMap
@@ -1649,49 +1752,10 @@ class GroupCoordinator(val brokerId: Int,
         // the previous generation written to the log will become active again (and most likely timeout).
         // This should be safe since there are no active members in an empty generation, so we just warn.
         warn(s"add msg header, Failed to write empty metadata for group ${groupMetadata.groupId}: ${error.message}")
+      } else {
+        info(s"__consumer_offset msg with header success commit, group ${groupMetadata.groupId}")
       }
     }, headers)
-
-    val costTime1 = System.currentTimeMillis() - beginTime
-    println(s"for test ::: federation rebalance send local msg record, time cost $costTime1")
-
-    var byteArray: Array[Byte] = null
-    while (byteArray == null && isActive.get()) {
-      byteArray = MM2RebalanceManager.tryReadRebalanceAssign(groupMetadata.groupId + "_" + timeFlag)
-      if (byteArray == null) {
-        Thread.sleep(1000)
-        val costTime2 = System.currentTimeMillis() - beginTime
-        println(s"for test ::: federation rebalance, waiting status, but not received remote cluster ack, time cost $costTime2")
-      } else {
-        val costTime3 = System.currentTimeMillis() - beginTime
-        println(s"for test ::: federation rebalance, succeed received remote cluster ack, time cost $costTime3")
-        val byteArrayInputStream = new ByteArrayInputStream(byteArray)
-        val objectInputStream = new ObjectInputStream(byteArrayInputStream)
-        val assignMap = objectInputStream.readObject().asInstanceOf[util.Map[String, util.Set[TopicPartition]]]
-        objectInputStream.close()
-
-        println(s"for test ::: receive remote assign $assignMap")
-//        val javaAssignment = RebalanceTools.test(assignMap.keySet())
-        val javaAssignment = RebalanceTools.protocolTrans(assignMap)
-        val groupAssignment = javaAssignment.asScala.toMap
-
-        val federationGroupTopicPartition: mutable.Set[TopicPartition] = mutable.Set()
-        assignMap.values().forEach(s => s.forEach(tp => federationGroupTopicPartition.add(tp)))
-        groupMetadata.setFederationGroupAssignment(groupAssignment, federationGroupTopicPartition)
-
-        groupManager.storeGroup(groupMetadata, groupAssignment, error => {
-          if (error != Errors.NONE) {
-            // we failed to write the empty group metadata. If the broker fails before another rebalance,
-            // the previous generation written to the log will become active again (and most likely timeout).
-            // This should be safe since there are no active members in an empty generation, so we just warn.
-            warn(s"add msg header, Failed to write empty metadata for group ${groupMetadata.groupId}: ${error.message}")
-          }
-        })
-      }
-    }
-
-    val costTime2 = System.currentTimeMillis() - beginTime
-    println(s"for test ::: federation rebalance finished, time cost $costTime2")
   }
 
   private def removePendingSyncMember(

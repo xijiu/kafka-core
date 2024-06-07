@@ -29,7 +29,7 @@ public class ConsumerSubscribeTest2 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest2 consumerTest1 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topic7");
+        ConsumerSubscribeTest2 consumerTest1 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topic1");
         consumerTest1.consume();
     }
 
@@ -40,7 +40,6 @@ public class ConsumerSubscribeTest2 {
         List<String> topicList = new ArrayList<>(Arrays.asList(topic.split(",")));
         System.out.println("topicList is: " + topicList);
 
-//        kafkaConsumer.assign(Lists.newArrayList(new TopicPartition(topic, 0)));
         kafkaConsumer.subscribe(topicList, new ConsumerRebalanceListener() {
             @Override
             public void onPartitionsRevoked(Collection<TopicPartition> partitions) {

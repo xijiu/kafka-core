@@ -265,7 +265,9 @@ public class MirrorCheckpointTask extends SourceTask {
         Map<String, Map<TopicPartition, OffsetAndMetadata>> offsetToSyncAll = new HashMap<>();
 
         // first, sync offsets for the idle consumers at target
-        Iterator<Entry<String, Map<TopicPartition, OffsetAndMetadata>>> iterator = getConvertedUpstreamOffset().entrySet().iterator();
+        Map<String, Map<TopicPartition, OffsetAndMetadata>> convertedUpstreamOffsetMap = getConvertedUpstreamOffset();
+        log.info("for test ::: prepare sync group offset, source offset {}, target offset {}", convertedUpstreamOffsetMap, targetTotalConsumerGroupsOffset);
+        Iterator<Entry<String, Map<TopicPartition, OffsetAndMetadata>>> iterator = convertedUpstreamOffsetMap.entrySet().iterator();
         while (iterator.hasNext()) {
             Entry<String, Map<TopicPartition, OffsetAndMetadata>> group = iterator.next();
             String consumerGroupId = group.getKey();
@@ -351,9 +353,7 @@ public class MirrorCheckpointTask extends SourceTask {
                     kafkaFuture.get();
                     log.info("for test ::: topicPartition {} commit offset succeed, new offset is {}", topicPartition, offsetAndMetadata.offset());
                 } catch (Exception e) {
-                    System.out.printf("for test ::: some error occur, topic is %s, offsetToSync content is %s ", topicPartition.topic(), offsetToSync);
-                    e.printStackTrace();
-//                    throw new RuntimeException(e);
+                    log.error("some error occur, topic is {}, offsetToSync content is {}", topicPartition.topic(), offsetToSync, e);
                 }
             }
         }

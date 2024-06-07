@@ -59,6 +59,11 @@ public class UserAndRealTopicPartitionTest {
         System.out.println(realTopicPartition3);
         assertEquals("kafka2.topicA", realTopicPartition3.topic());
         assertEquals(1, realTopicPartition3.partition());
+
+        TopicPartition tp4 = new TopicPartition("kafka2.topicA", 1);
+        TopicPartition realTopicPartition4 = clusterChangeHandler.transUserToRealTopicPartition(tp4);
+        System.out.println(realTopicPartition4);
+        assertEquals("kafka2.topicA", realTopicPartition4.topic());
     }
 
     @Test

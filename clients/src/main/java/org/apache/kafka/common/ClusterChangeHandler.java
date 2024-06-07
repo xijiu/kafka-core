@@ -235,6 +235,9 @@ public class ClusterChangeHandler {
         if (isInnerTopic(topic)) {
             return userTopicPartition;
         }
+        if (isRemoteTopic(topic)) {
+            return userTopicPartition;
+        }
         boolean isOriginTopic;
         if (federationSeq == 1) {
             isOriginTopic = partition % 2 == 0;

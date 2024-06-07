@@ -1525,6 +1525,8 @@ public class Fetcher<K, V> implements Closeable {
 
             TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(partition);
             long userOffset = toUserOffset(record, partition);
+            // 因 MM2.sourceOffsetHeaderKey 是由MM2添加进去的，因此在返回给用户的时候，需要将其删除
+            headers = headers.remove(MM2.sourceOffsetHeaderKey);
             return new ConsumerRecord<>(userPartition.topic(), userPartition.partition(), userOffset,
                                         timestamp, timestampType, record.checksumOrNull(),
                                         keyByteArray == null ? ConsumerRecord.NULL_SIZE : keyByteArray.length,
