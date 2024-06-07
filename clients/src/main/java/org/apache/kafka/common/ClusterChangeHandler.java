@@ -176,7 +176,7 @@ public class ClusterChangeHandler {
         }
         Set<String> globalTopics = new HashSet<>(subscriptionTopics);
         for (String topic : subscriptionTopics) {
-            if (!topic.startsWith(federationRemoteClusterAlias + ".")) {
+            if (!isRemoteTopic(topic)) {
                 globalTopics.add(toRemoteTopic(topic));
             }
         }

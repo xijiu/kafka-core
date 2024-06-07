@@ -962,10 +962,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void subscribe(Collection<String> topics, ConsumerRebalanceListener listener) {
-        subscribe(topics, listener, false);
-    }
-
-    private void subscribe(Collection<String> topics, ConsumerRebalanceListener listener, boolean appendFederation) {
         acquireAndEnsureOpen();
         try {
             maybeThrowInvalidGroupIdException();
@@ -983,7 +979,15 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 throwIfNoAssignorsConfigured();
                 fetcher.clearBufferedDataForUnassignedTopics(topics);
                 log.info("Subscribed to topic(s): {}", Utils.join(topics, ", "));
-                if (this.subscriptions.subscribe(new HashSet<>(topics), listener, appendFederation))
+
+                // if federation mode enable, then sync metadata and add topic prefix
+                if (clusterChangeHandler.isFederationMode()) {
+                    syncMetadata();
+                    topics = clusterChangeHandler.appendFederationPrefix(new HashSet<>(topics));
+                    log.info("federation mode enable, change subscribed topic(s): {}", Utils.join(topics, ", "));
+                }
+
+                if (this.subscriptions.subscribe(new HashSet<>(topics), listener))
                     metadata.requestUpdateForNewTopics();
             }
         } finally {
@@ -1272,8 +1276,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     }
                 }
 
-                maybeModifySubscribe();
-
                 final Map<TopicPartition, List<ConsumerRecord<K, V>>> records = pollForFetches(timer);
                 if (!records.isEmpty()) {
                     // before returning the fetched records, we can send off the next round of fetches
@@ -1302,13 +1304,13 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             return;
         }
         if (subscriptions.hasAutoTopicsSubscription()) {
-            changeClusterUnderSubscription();
+            changeClusterWithSubscription();
         } else {
-            changeClusterUnderUserAssign();
+            changeClusterWithUserAssign();
         }
     }
 
-    private void changeClusterUnderUserAssign() {
+    private void changeClusterWithUserAssign() {
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
             private Map<TopicPartition, SubscriptionState.FetchPosition> oldUserPartitionMap = null;
             @Override
@@ -1326,7 +1328,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 log.info("before changeClusterUnderUserAssign, real partition {}, user partition {}",
                         tmpOldUserPartitionMap, oldUserPartitionMap);
                 unsubscribe();
-                subscriptions.clearFederationPrefix();
                 log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
             }
 
@@ -1349,41 +1350,26 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         });
     }
 
-    private void changeClusterUnderSubscription() {
+    private void changeClusterWithSubscription() {
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
-            private Set<String> oldSubscription = null;
+            private Set<String> userSubscriptTopics = null;
             private ConsumerRebalanceListener consumerRebalanceListener = null;
             @Override
             public void beforeChange() {
                 long begin = System.currentTimeMillis();
                 log.info("trigger cluster change (subscription mode)");
-                oldSubscription = subscriptions.subscription();
+                userSubscriptTopics = clusterChangeHandler.removeFederationTopics(subscriptions.subscription());
+                log.info("prepare switch cluster, user subscript topics are {}", userSubscriptTopics);
                 consumerRebalanceListener = subscriptions.rebalanceListener();
                 unsubscribe();
-                subscriptions.clearFederationPrefix();
                 log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
             }
 
             @Override
             public void afterChange() {
-                Set<String> topics = clusterChangeHandler.removeFederationTopics(oldSubscription);
-                subscribe(topics, consumerRebalanceListener);
-                maybeModifySubscribe();
+                subscribe(userSubscriptTopics, consumerRebalanceListener);
             }
         });
-    }
-
-    private void maybeModifySubscribe() {
-        if (subscriptions.isAppendFederationPrefix()) {
-            return;
-        }
-        if (subscriptions.hasAutoTopicsSubscription()) {
-            Set<String> subscriptionTopics = subscriptions.subscription();
-            Set<String> globalTopics = clusterChangeHandler.appendFederationPrefix(subscriptionTopics);
-            if (!subscriptionTopics.containsAll(globalTopics)) {
-                subscribe(globalTopics, subscriptions.rebalanceListener(), true);
-            }
-        }
     }
 
     boolean updateAssignmentMetadataIfNeeded(final Timer timer, final boolean waitForJoinGroup) {
