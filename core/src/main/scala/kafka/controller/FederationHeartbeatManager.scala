@@ -45,10 +45,10 @@ class FederationHeartbeatManager(config: KafkaConfig,
   @volatile
   private var remoteLastHeartbeatTime: Long = -1
 
-  private val federationTimeoutMs = 30 * 1000
+  private val federationTimeoutMs = 10 * 1000
 
-  @volatile
-  private var isMM2SyncOffsetOver = false
+//  @volatile
+//  private var isMM2SyncOffsetOver = false
 
   private var federationInitTimestamp: Long = -1L
 
@@ -75,8 +75,8 @@ class FederationHeartbeatManager(config: KafkaConfig,
       return
     }
 
-    // 尝试将connecting状态转换为disaster
-    tryMakeClusterToDisaster()
+//    // 尝试将connecting状态转换为disaster
+//    tryMakeClusterToDisaster()
     // 尝试将connecting状态转换为stable
     tryMakeClusterToStable()
     // 收集两个集群的心跳数据
@@ -87,19 +87,19 @@ class FederationHeartbeatManager(config: KafkaConfig,
     syncClusterStateToBrokers()
   }
 
-  /**
-   * 尝试将集群状态从FEDERATION_PREPARE_DISASTER转换为FEDERATION_DISASTER
-   */
-  private def tryMakeClusterToDisaster(): Unit = {
-    if (controllerClusterState != ClusterState.FEDERATION_PREPARE_DISASTER) {
-      return
-    }
-    if (isMM2SyncOffsetOver) {
-      changeClusterState(ClusterState.FEDERATION_DISASTER)
-    } else {
-      brokerRequestBatch.querySyncOffsetStateRequests(controllerContext.epoch, this)
-    }
-  }
+//  /**
+//   * 尝试将集群状态从FEDERATION_PREPARE_DISASTER转换为FEDERATION_DISASTER
+//   */
+//  private def tryMakeClusterToDisaster(): Unit = {
+//    if (controllerClusterState != ClusterState.FEDERATION_PREPARE_DISASTER) {
+//      return
+//    }
+//    if (isMM2SyncOffsetOver) {
+//      changeClusterState(ClusterState.FEDERATION_DISASTER)
+//    } else {
+//      brokerRequestBatch.querySyncOffsetStateRequests(controllerContext.epoch, this)
+//    }
+//  }
 
   /**
    * 尝试将connecting状态转换为stable状态
@@ -120,7 +120,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
   }
 
   def markMM2SyncOffsetOver(): Unit = {
-    isMM2SyncOffsetOver = true
+//    isMM2SyncOffsetOver = true
   }
 
   /**
@@ -148,7 +148,7 @@ class FederationHeartbeatManager(config: KafkaConfig,
             changeClusterState(ClusterState.FEDERATION_ALONE)
           }
         case ClusterState.FEDERATION_STABLE =>
-          changeClusterState(ClusterState.FEDERATION_PREPARE_DISASTER)
+          changeClusterState(ClusterState.FEDERATION_DISASTER)
         case ClusterState.FEDERATION_INIT =>
           if (System.currentTimeMillis() - federationInitTimestamp > 30 * 1000) {
             changeClusterState(ClusterState.FEDERATION_ALONE)

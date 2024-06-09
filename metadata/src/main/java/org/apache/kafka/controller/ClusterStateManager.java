@@ -28,7 +28,6 @@ import java.util.Set;
 
 import static org.apache.kafka.metadata.ClusterState.FEDERATION_ALONE;
 import static org.apache.kafka.metadata.ClusterState.FEDERATION_CONNECTING;
-import static org.apache.kafka.metadata.ClusterState.FEDERATION_PREPARE_DISASTER;
 import static org.apache.kafka.metadata.ClusterState.INIT;
 import static org.apache.kafka.metadata.ClusterState.STAND_ALONE;
 import static org.apache.kafka.metadata.ClusterState.FEDERATION_INIT;
@@ -52,8 +51,7 @@ public class ClusterStateManager {
         NEXT_STATE_MAP.put(FEDERATION_INIT, toSet(FEDERATION_CONNECTING, FEDERATION_ALONE, FEDERATION_DISASTER));
         NEXT_STATE_MAP.put(FEDERATION_ALONE, toSet(FEDERATION_CONNECTING));
         NEXT_STATE_MAP.put(FEDERATION_CONNECTING, toSet(FEDERATION_ALONE, FEDERATION_STABLE));
-        NEXT_STATE_MAP.put(FEDERATION_STABLE, toSet(FEDERATION_PREPARE_DISASTER));
-        NEXT_STATE_MAP.put(FEDERATION_PREPARE_DISASTER, toSet(FEDERATION_DISASTER));
+        NEXT_STATE_MAP.put(FEDERATION_STABLE, toSet(FEDERATION_DISASTER));
         NEXT_STATE_MAP.put(FEDERATION_DISASTER, toSet(FEDERATION_CONNECTING));
     }
 
@@ -74,6 +72,7 @@ public class ClusterStateManager {
     public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch) {
         return changeClusterState(targetClusterState, newControllerEpoch, null);
     }
+
     /**
      * 修改集群状态
      *
@@ -82,6 +81,11 @@ public class ClusterStateManager {
      */
     public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch,
                                                           ClusterStateChangeListener changeListener) {
+        return changeClusterState(targetClusterState, newControllerEpoch, changeListener, false);
+    }
+
+    public synchronized static boolean changeClusterState(ClusterState targetClusterState, int newControllerEpoch,
+                                                          ClusterStateChangeListener changeListener, boolean force) {
         if (newControllerEpoch < controllerEpoch) {
             return false;
         }
@@ -93,7 +97,7 @@ public class ClusterStateManager {
             return false;
         }
         Set<ClusterState> nextClusterStates = NEXT_STATE_MAP.get(currentClusterState);
-        if (nextClusterStates.contains(targetClusterState)) {
+        if (nextClusterStates.contains(targetClusterState) || force) {
             ClusterState oldClusterState = currentClusterState;
             if (changeListener != null) {
                 changeListener.beforeStateChange(oldClusterState, targetClusterState);

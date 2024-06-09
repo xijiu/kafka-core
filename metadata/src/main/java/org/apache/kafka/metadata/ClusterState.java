@@ -39,8 +39,8 @@ public enum ClusterState {
     /** 联邦稳定状态，在双活的case中，大部分时间，两个集群应该都处于这个状态，这个时候MM2正常工作 */
     FEDERATION_STABLE(5),
 
-    /** 从STABLE状态切换至DISASTER时，中间需要有个过度状态，用来帮助本地 group rebalance */
-    FEDERATION_PREPARE_DISASTER(6),
+//    /** 从STABLE状态切换至DISASTER时，中间需要有个过度状态，用来帮助本地 group rebalance */
+//    FEDERATION_PREPARE_DISASTER(6),
 
     /** 联邦灾备状态，即某个集群发生了灾难，导致无法建联 */
     FEDERATION_DISASTER(7);

@@ -132,6 +132,16 @@ public interface ConsumerPartitionAssignor {
         public Optional<String> groupInstanceId() {
             return groupInstanceId;
         }
+
+        @Override
+        public String toString() {
+            return "Subscription(" +
+                    "topics=" + topics +
+                    "ownedPartitions=" + ownedPartitions +
+                    "groupInstanceId=" + groupInstanceId +
+                    (userData == null ? "" : ", userDataSize=" + userData.remaining()) +
+                    ')';
+        }
     }
 
     final class Assignment {

@@ -67,8 +67,10 @@ public abstract class AbstractPartitionAssignor implements ConsumerPartitionAssi
 
         // this class maintains no user data, so just wrap the results
         Map<String, Assignment> assignments = new HashMap<>();
-        for (Map.Entry<String, List<TopicPartition>> assignmentEntry : rawAssignments.entrySet())
+        for (Map.Entry<String, List<TopicPartition>> assignmentEntry : rawAssignments.entrySet()) {
             assignments.put(assignmentEntry.getKey(), new Assignment(assignmentEntry.getValue()));
+        }
+        log.info("new rebalance solution {}", assignments);
         return new GroupAssignment(assignments);
     }
 

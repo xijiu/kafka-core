@@ -316,14 +316,13 @@ class KafkaApis(val requestChannel: RequestChannel,
         }
       }
       override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
-        if (newState == ClusterState.FEDERATION_CONNECTING || newState == ClusterState.FEDERATION_PREPARE_DISASTER) {
-//          groupCoordinator.tryResetGroupsCommitOffset(federationClusterStateRequest.controllerEpoch())
+        if (newState == ClusterState.FEDERATION_CONNECTING) {
         }
       }
     }
 
     val newState = ClusterState.fromValue(federationClusterStateRequest.clusterState())
-    ClusterStateManager.changeClusterState(newState, federationClusterStateRequest.controllerEpoch(), listener)
+    ClusterStateManager.changeClusterState(newState, federationClusterStateRequest.controllerEpoch(), listener, true)
 
     requestHelper.sendResponseMaybeThrottle(request, _ => {
       val data = new FederationClusterStateResponseData()

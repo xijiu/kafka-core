@@ -29,7 +29,7 @@ public class ConsumerSubscribeTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "topic1");
+        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092,127.0.0.1:9093", "topic1");
         consumerSubscribeTest1.consume();
     }
 

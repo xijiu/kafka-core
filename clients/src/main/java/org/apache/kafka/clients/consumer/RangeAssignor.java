@@ -17,7 +17,10 @@
 package org.apache.kafka.clients.consumer;
 
 import org.apache.kafka.clients.consumer.internals.AbstractPartitionAssignor;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.TopicPartition;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,7 +68,17 @@ import java.util.Map;
  * </ul>
  */
 public class RangeAssignor extends AbstractPartitionAssignor {
+    private static final Logger log = LoggerFactory.getLogger(RangeAssignor.class);
+
     public static final String RANGE_ASSIGNOR_NAME = "range";
+
+    private ClusterChangeHandler clusterChangeHandler = null;
+
+    public RangeAssignor() {}
+
+    public RangeAssignor(ClusterChangeHandler clusterChangeHandler) {
+        this.clusterChangeHandler = clusterChangeHandler;
+    }
 
     @Override
     public String name() {
@@ -81,12 +94,39 @@ public class RangeAssignor extends AbstractPartitionAssignor {
                 put(topicToConsumers, topic, memberInfo);
             }
         }
+        log.info("execute range assignor, consumerMetadata {}, final topicToConsumers {}",
+                consumerMetadata, topicToConsumers);
         return topicToConsumers;
     }
 
     @Override
     public Map<String, List<TopicPartition>> assign(Map<String, Integer> partitionsPerTopic,
                                                     Map<String, Subscription> subscriptions) {
+        log.info("origin params, partitionsPerTopic {} and subscriptions {}", partitionsPerTopic, subscriptions);
+        for (Map.Entry<String, Integer> entry : partitionsPerTopic.entrySet()) {
+            entry.setValue(entry.getValue() * 2);
+        }
+
+        for (Subscription subscription : subscriptions.values()) {
+            List<String> topics = subscription.topics();
+            if (topics != null && !topics.isEmpty()) {
+                topics.removeIf(topic -> clusterChangeHandler.isRemoteTopic(topic));
+            }
+        }
+        log.info("after params transfer, partitionsPerTopic {} and subscriptions {}", partitionsPerTopic, subscriptions);
+
+        Map<String, List<TopicPartition>> result = assignForUserPerspective(partitionsPerTopic, subscriptions);
+
+        for (Map.Entry<String, List<TopicPartition>> entry : result.entrySet()) {
+            List<TopicPartition> topicPartitionList = entry.getValue();
+            entry.setValue(new ArrayList<>(clusterChangeHandler.transUserToRealTopicPartition(topicPartitionList)));
+        }
+        log.info("final assign {}", result);
+        return result;
+    }
+
+    private Map<String, List<TopicPartition>> assignForUserPerspective(Map<String, Integer> partitionsPerTopic,
+                                                                       Map<String, Subscription> subscriptions) {
         Map<String, List<MemberInfo>> consumersPerTopic = consumersPerTopic(subscriptions);
 
         Map<String, List<TopicPartition>> assignment = new HashMap<>();
@@ -113,6 +153,8 @@ public class RangeAssignor extends AbstractPartitionAssignor {
                 assignment.get(consumersForTopic.get(i).memberId).addAll(partitions.subList(start, start + length));
             }
         }
+        log.info("execute range assignor, partitionsPerTopic {}, subscriptions {}, and final assignment {}",
+                partitionsPerTopic, subscriptions, assignment);
         return assignment;
     }
 }

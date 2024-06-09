@@ -33,6 +33,7 @@ import scala.jdk.CollectionConverters.IterableHasAsScala
  */
 object MM2RebalanceManager extends Logging {
 
+  val waitFederationRebalanceTimeoutMs = 60 * 1000
   private val groupMetadataTopicName = Topic.GROUP_METADATA_TOPIC_NAME
 
   val rebalanceRequestKey = "FederationRebalanceRequest"
@@ -110,6 +111,13 @@ object MM2RebalanceManager extends Logging {
     val groupMetadata = GroupMetadataManager.readGroupMessageValue(groupId, record.value(), Time.SYSTEM)
     val allMembers = groupMetadata.allMemberMetadata
     info(s"receive remote cluster federation rebalance request, group $groupId, remote cluster members $allMembers")
+    val now = System.currentTimeMillis()
+    if (now - timestamp > waitFederationRebalanceTimeoutMs) {
+      info(s"receive remote cluster federation rebalance request, but request time is expired, " +
+        s"groupMetadata $groupMetadata, current time $now, request born time $timestamp, " +
+        s"${now - timestamp}ms has passed")
+      return
+    }
 
     var rebalanceMemberMap: Map[String, Set[String]] = Map.empty
     if (allMembers == null || allMembers.isEmpty) {

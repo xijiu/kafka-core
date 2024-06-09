@@ -620,7 +620,8 @@ class GroupCoordinator(val brokerId: Int,
               var assignment: Map[String, Array[Byte]] = null
               var missing: Set[String] = null
               // fill any missing members with an empty assignment
-              if (protocolType.get.equals("consumer") && group.getFederationGroupAssignment() != null) {
+              if (protocolType.get.equals("consumer") && group.getFederationGroupAssignment() != null
+                && ClusterStateManager.isStableState) {
                 val federationAssignment = group.getFederationGroupAssignment()
                 missing = group.allMembers.diff(federationAssignment.keySet)
                 assignment = federationAssignment ++ missing.map(_ -> Array.empty[Byte]).toMap
@@ -1669,7 +1670,8 @@ class GroupCoordinator(val brokerId: Int,
     // 接下来开始等待remote cluster的response，如果remote集群不能正常响应，那么本地rebalance将无法完成
     var byteArray: Array[Byte] = null
     while (byteArray == null && isActive.get() && ClusterStateManager.isStableState
-      && costTimeWait < 60000L && !groupMetadata.needStopFederationRebalance()) {
+      && costTimeWait < MM2RebalanceManager.waitFederationRebalanceTimeoutMs
+      && !groupMetadata.needStopFederationRebalance()) {
 
       byteArray = MM2RebalanceManager.tryReadAndRemoveRebalanceAssign(groupMetadata.groupId + "_" + timeFlag)
       if (byteArray == null) {
@@ -1708,6 +1710,9 @@ class GroupCoordinator(val brokerId: Int,
 
     if (costTimeWait >= 60000L) {
       info(s"federation rebalance timeout, while notify consumer to retry, groupMetadata $groupMetadata")
+    }
+    if (!ClusterStateManager.isStableState) {
+      info(s"federation cluster state not normal, federation rebalance interrupted, state ${ClusterStateManager.currentState()}")
     }
 
     if (groupMetadata.isFederationRebalancing()) {
