@@ -2178,6 +2178,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public Map<String, List<PartitionInfo>> listTopics() {
+        System.out.println("123");
         return listTopics(Duration.ofMillis(defaultApiTimeoutMs));
     }
 
@@ -2198,6 +2199,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public Map<String, List<PartitionInfo>> listTopics(Duration timeout) {
+        System.out.println("456");
         acquireAndEnsureOpen();
         try {
             if (!clusterChangeHandler.isFederationMode()) {

@@ -22,6 +22,7 @@ import net.sourceforge.argparse4j.inf.ArgumentParser;
 import net.sourceforge.argparse4j.inf.ArgumentParserException;
 import net.sourceforge.argparse4j.inf.Namespace;
 import org.apache.kafka.clients.consumer.internals.AbstractCoordinator;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.utils.Exit;
 import org.apache.kafka.common.utils.Time;
 import org.apache.kafka.common.utils.Utils;
@@ -314,6 +315,7 @@ public class MirrorMaker2 {
             try {
                 // 所有mm2的JOIN_GROUP请求均带上特殊的raw tag
                 AbstractCoordinator.setJoinGroupRawTag(1);
+                ClusterChangeHandler.markMM2();
                 mirrorMaker.start();
             } catch (Exception e) {
                 log.error("Failed to start MirrorMaker", e);

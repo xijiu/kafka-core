@@ -140,7 +140,7 @@ public class MirrorSourceTask extends SourceTask {
             for (ConsumerRecord<byte[], byte[]> record : records) {
                 SourceRecord converted = convertRecord(record);
                 if (record.topic().equals(MirrorUtils.testTopic)) {
-                    System.out.println(String.format("for test ::: it's here, source record, offset %s", converted.sourceOffset()));
+                    System.out.println(String.format("for test ::: it's here, source record, offset %s", converted.kafkaPartition()));
                 }
                 sourceRecords.add(converted);
                 TopicPartition topicPartition = new TopicPartition(converted.topic(), converted.kafkaPartition());

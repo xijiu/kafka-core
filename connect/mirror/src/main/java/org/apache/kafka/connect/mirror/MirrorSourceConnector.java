@@ -196,7 +196,7 @@ public class MirrorSourceConnector extends SourceConnector {
         Set<String> topics = listTopics(sourceAdminClient).stream()
             .filter(this::shouldReplicateTopic)
             .collect(Collectors.toSet());
-        log.info("source topics: {}", topics);
+        log.info("source topics: {}, target cluster port is {}", topics,  sourceAdminClient.describeCluster().controller().get().port());
         return describeTopics(sourceAdminClient, topics).stream()
             .flatMap(MirrorSourceConnector::expandTopicDescription)
             .collect(Collectors.toList());
@@ -364,11 +364,12 @@ public class MirrorSourceConnector extends SourceConnector {
                             .configs(configs);
                 })
                 .collect(Collectors.toMap(NewTopic::name, Function.identity()));
-        createNewTopics(newTopics);
+//        createNewTopics(newTopics);
     }
 
     // visible for testing
     void createNewTopics(Map<String, NewTopic> newTopics) {
+        log.info("for test ::: createNewTopics, createNewTopics {}", newTopics.keySet());
         targetAdminClient.createTopics(newTopics.values(), new CreateTopicsOptions()).values().forEach((k, v) -> v.whenComplete((x, e) -> {
             if (e != null) {
                 log.warn("Could not create topic {}.", k, e);

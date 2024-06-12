@@ -1512,6 +1512,7 @@ public class Fetcher<K, V> implements Closeable {
                                              RecordBatch batch,
                                              Record record) {
         try {
+            long offset = record.offset();
             long timestamp = record.timestamp();
             Optional<Integer> leaderEpoch = maybeLeaderEpoch(batch.partitionLeaderEpoch());
             TimestampType timestampType = batch.timestampType();
@@ -1523,11 +1524,22 @@ public class Fetcher<K, V> implements Closeable {
             byte[] valueByteArray = valueBytes == null ? null : Utils.toArray(valueBytes);
             V value = valueBytes == null ? null : this.valueDeserializer.deserialize(partition.topic(), headers, valueByteArray);
 
-            TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(partition);
-            long userOffset = toUserOffset(record, partition);
+            String topicName;
+            int resultPartition;
+            if (clusterChangeHandler.isFederationMode()) {
+                TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(partition);
+                long userOffset = toUserOffset(record, partition);
+                topicName = userPartition.topic();
+                resultPartition = userPartition.partition();
+                offset = userOffset;
+            } else {
+                topicName = partition.topic();
+                resultPartition = partition.partition();
+            }
+
             // 因 MM2.sourceOffsetHeaderKey 是由MM2添加进去的，因此在返回给用户的时候，需要将其删除
             headers = headers.remove(MM2.sourceOffsetHeaderKey);
-            return new ConsumerRecord<>(userPartition.topic(), userPartition.partition(), userOffset,
+            return new ConsumerRecord<>(topicName, resultPartition, offset,
                                         timestamp, timestampType, record.checksumOrNull(),
                                         keyByteArray == null ? ConsumerRecord.NULL_SIZE : keyByteArray.length,
                                         valueByteArray == null ? ConsumerRecord.NULL_SIZE : valueByteArray.length,
