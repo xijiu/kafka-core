@@ -1744,7 +1744,9 @@ public class Fetcher<K, V> implements Closeable {
                         // we only do validation when the message should not be skipped.
                         maybeEnsureValid(record);
 
-                        if (subscriptions.hasUserAssignment() && clusterChangeHandler.isRemoteTopic(partition.topic())) {
+                        if (clusterChangeHandler.isFederationMode()
+                                && subscriptions.hasUserAssignment()
+                                && clusterChangeHandler.isRemoteTopic(partition.topic())) {
                             boolean cloudReturn = false;
                             long sourceOffset = subscriptions.getOffsetIfNeedOffsetTrans(partition);
                             long currentRecordSourceOffset = extractSourceOffset(record);

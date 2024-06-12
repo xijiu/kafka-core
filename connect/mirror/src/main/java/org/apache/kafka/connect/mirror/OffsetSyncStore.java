@@ -22,6 +22,8 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.WakeupException;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.utils.Utils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.HashMap;
@@ -30,6 +32,7 @@ import java.time.Duration;
 
 /** Used internally by MirrorMaker. Stores offset syncs and performs offset translation. */
 class OffsetSyncStore implements AutoCloseable {
+    private static Logger log = LoggerFactory.getLogger(OffsetSyncStore.class);
     private KafkaConsumer<byte[], byte[]> consumer;
     private Map<TopicPartition, OffsetSync> offsetSyncs = new HashMap<>();
     private TopicPartition offsetSyncTopicPartition;
@@ -49,12 +52,14 @@ class OffsetSyncStore implements AutoCloseable {
 
     long translateDownstream(TopicPartition sourceTopicPartition, long upstreamOffset) {
         OffsetSync offsetSync = latestOffsetSync(sourceTopicPartition);
+        log.info("for test ::: translateDownstream, sourceTopicPartition {}, upstreamOffset {}, offsetSync {}, offsetSyncsMap {}", sourceTopicPartition, upstreamOffset, offsetSync, offsetSyncs);
         if (offsetSync.upstreamOffset() > upstreamOffset) {
             // Offset is too far in the past to translate accurately
             System.out.println(String.format("for test ::: topic %s, curr upstreamOffset is %s, and cache upstreamOffset is %s", sourceTopicPartition, upstreamOffset, offsetSync.upstreamOffset()));
             return -1;
         }
         long upstreamStep = upstreamOffset - offsetSync.upstreamOffset();
+        log.info("for test ::: translateDownstream 2222, sourceTopicPartition {}, upstreamOffset {}, downstream {}, upstreamStep {}", sourceTopicPartition, upstreamOffset, offsetSync.downstreamOffset() + upstreamStep, upstreamStep);
         return offsetSync.downstreamOffset() + upstreamStep;
     }
 

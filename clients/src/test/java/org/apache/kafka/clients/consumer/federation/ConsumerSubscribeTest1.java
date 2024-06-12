@@ -29,7 +29,7 @@ public class ConsumerSubscribeTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092,127.0.0.1:9093", "topic1");
+        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "topic1");
         consumerSubscribeTest1.consume();
     }
 
@@ -77,6 +77,7 @@ public class ConsumerSubscribeTest1 {
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "1");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1");
+        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-192.168.1.1-affinity");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;
     }

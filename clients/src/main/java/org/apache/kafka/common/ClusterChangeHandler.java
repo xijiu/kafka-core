@@ -40,8 +40,10 @@ public class ClusterChangeHandler {
     private volatile String federationRemoteClusterAlias;
     private volatile int federationSeq;
     private long epoch = 0;
-    private static Set<String> innerTopics = Collections.unmodifiableSet(
+    private static final Set<String> innerTopics = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(Topic.GROUP_METADATA_TOPIC_NAME, Topic.TRANSACTION_STATE_TOPIC_NAME)));
+
+    private static boolean isMM2 = false;
 
 
     public ClusterChangeHandler(Metadata metadata, AbstractConfig config, LogContext logContext) {
@@ -56,6 +58,10 @@ public class ClusterChangeHandler {
         this.config = null;
         this.enable = false;
         log = null;
+    }
+
+    public static void markMM2() {
+        isMM2 = true;
     }
 
 
@@ -81,6 +87,9 @@ public class ClusterChangeHandler {
     }
 
     public boolean isFederationMode() {
+        if (isMM2) {
+            return false;
+        }
         return enable;
     }
 
@@ -152,6 +161,9 @@ public class ClusterChangeHandler {
     }
 
     private void doResetMetadata() {
+        if (!enable) {
+            return;
+        }
         List<Node> nodes = metadata.fetch().nodes();
         List<InetSocketAddress> addresses = ClientUtils.parseAndValidateAddresses(
                 config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG),
@@ -193,6 +205,9 @@ public class ClusterChangeHandler {
     }
 
     public Set<TopicPartition> transUserToRealTopicPartition(Set<TopicPartition> partitions) {
+        if (!enable) {
+            return partitions;
+        }
         if (partitions == null || partitions.isEmpty()) {
             return partitions;
         }
@@ -204,6 +219,9 @@ public class ClusterChangeHandler {
     }
 
     public Collection<TopicPartition> transUserToRealTopicPartition(Collection<TopicPartition> partitions) {
+        if (!enable) {
+            return partitions;
+        }
         if (partitions == null || partitions.isEmpty()) {
             return partitions;
         }
@@ -261,6 +279,9 @@ public class ClusterChangeHandler {
     }
 
     public <V> Map<TopicPartition, V> transRealToUserTopicPartition(Map<TopicPartition, V> realPartitions) {
+        if (!enable) {
+            return realPartitions;
+        }
         if (realPartitions == null || realPartitions.isEmpty()) {
             return realPartitions;
         }
@@ -356,6 +377,9 @@ public class ClusterChangeHandler {
     }
 
     public <V> Map<TopicPartition, V>  transUserToRealTopicPartition(Map<TopicPartition, V> partitionMap) {
+        if (!enable) {
+            return partitionMap;
+        }
         if (partitionMap == null || partitionMap.isEmpty()) {
             return partitionMap;
         }
@@ -372,6 +396,9 @@ public class ClusterChangeHandler {
     }
 
     public String toRemoteTopic(String topic) {
+        if (!enable) {
+            return topic;
+        }
         if (federationRemoteClusterAlias == null || federationRemoteClusterAlias.isEmpty()) {
             return topic;
         }

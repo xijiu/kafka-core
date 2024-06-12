@@ -904,6 +904,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<TopicPartition> assignment() {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return Collections.unmodifiableSet(this.subscriptions.assignedPartitions());
+            }
             Set<TopicPartition> realPartitions = this.subscriptions.assignedPartitions();
             Collection<TopicPartition> userPartitions = clusterChangeHandler.transRealToUserTopicPartition(realPartitions);
             return Collections.unmodifiableSet(new HashSet<>(userPartitions));
@@ -920,6 +923,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<String> subscription() {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return Collections.unmodifiableSet(new HashSet<>(this.subscriptions.subscription()));
+            }
             Set<String> subscriptionTopics = this.subscriptions.subscription();
             Set<String> toUserTopics = clusterChangeHandler.removeFederationTopics(subscriptionTopics);
             log.info("real subscription topics are {}, to user subscription topics are {}", subscriptionTopics, toUserTopics);
@@ -1139,11 +1145,14 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                         throw new IllegalArgumentException("Topic partitions to assign to cannot have null or empty topic");
                 }
 
-                syncMetadata();
-                // transfer user partition to real partition
-                Collection<TopicPartition> userPartitions = partitions;
-                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
-                log.info("transfer partition, user partitions {}, and real partitions {}", userPartitions, partitions);
+                if (clusterChangeHandler.isFederationMode()) {
+                    syncMetadata();
+                    // transfer user partition to real partition
+                    Collection<TopicPartition> userPartitions = partitions;
+                    partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+                    log.info("transfer partition, user partitions {}, and real partitions {}", userPartitions, partitions);
+                }
+
                 fetcher.clearBufferedDataForUnassignedPartitions(partitions);
 
                 // make sure the offsets of topic partitions the consumer is unsubscribing from
@@ -1304,6 +1313,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void maybeChangeCluster() {
+        if (!clusterChangeHandler.isFederationMode()) {
+            return;
+        }
         if (!clusterChangeHandler.allNodeCrashed()) {
             return;
         }
@@ -1315,6 +1327,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void changeClusterWithUserAssign() {
+        if (!clusterChangeHandler.isFederationMode()) {
+            return;
+        }
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
             private Map<TopicPartition, SubscriptionState.FetchPosition> oldUserPartitionMap = null;
             @Override
@@ -1355,6 +1370,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void changeClusterWithSubscription() {
+        if (!clusterChangeHandler.isFederationMode()) {
+            return;
+        }
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
             private Set<String> userSubscriptTopics = null;
             private ConsumerRebalanceListener consumerRebalanceListener = null;
@@ -1608,10 +1626,13 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     private void commitSync(Map<TopicPartition, OffsetAndMetadata> offsets, final Duration timeout, boolean userSpecified) {
         acquireAndEnsureOpen();
         try {
-            // trans to real partition
-            if (userSpecified) {
-                offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+            if (clusterChangeHandler.isFederationMode()) {
+                // trans to real partition
+                if (userSpecified) {
+                    offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+                }
             }
+
             maybeThrowInvalidGroupIdException();
             offsets.forEach(this::updateLastSeenEpochIfNewer);
             if (!coordinator.commitOffsetsSync(new HashMap<>(offsets), time.timer(timeout))) {
@@ -1683,7 +1704,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         acquireAndEnsureOpen();
         try {
             maybeThrowInvalidGroupIdException();
-            offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+            if (clusterChangeHandler.isFederationMode()) {
+                offsets = clusterChangeHandler.transUserToRealTopicPartition(offsets);
+            }
             log.debug("Committing offsets: {}", offsets);
             offsets.forEach(this::updateLastSeenEpochIfNewer);
             coordinator.commitOffsetsAsync(new HashMap<>(offsets), callback);
@@ -1707,8 +1730,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
-            // trans user partition to real partition
-            partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+            if (clusterChangeHandler.isFederationMode()) {
+                // trans user partition to real partition
+                partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+            }
+
             log.info("Seeking to offset {} for partition {}", offset, partition);
             SubscriptionState.FetchPosition newPosition = new SubscriptionState.FetchPosition(
                     offset,
@@ -1731,8 +1757,12 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public void seek(TopicPartition partition, OffsetAndMetadata offsetAndMetadata) {
-        // trans user partition to real partition
-        partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+
+        if (clusterChangeHandler.isFederationMode()) {
+            // trans user partition to real partition
+            partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+        }
+
         long offset = offsetAndMetadata.offset();
         if (offset < 0) {
             throw new IllegalArgumentException("seek offset must not be a negative number");
@@ -1773,8 +1803,10 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
-            // trans user partition to real partition
-            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            if (clusterChangeHandler.isFederationMode()) {
+                // trans user partition to real partition
+                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            }
             Collection<TopicPartition> parts = partitions.size() == 0 ? this.subscriptions.assignedPartitions() : partitions;
             subscriptions.requestOffsetReset(parts, OffsetResetStrategy.EARLIEST);
         } finally {
@@ -1800,8 +1832,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
         acquireAndEnsureOpen();
         try {
-            // trans user partition to real partition
-            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            if (clusterChangeHandler.isFederationMode()) {
+                // trans user partition to real partition
+                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            }
+
             Collection<TopicPartition> parts = partitions.size() == 0 ? this.subscriptions.assignedPartitions() : partitions;
             subscriptions.requestOffsetReset(parts, OffsetResetStrategy.LATEST);
         } finally {
@@ -1869,8 +1904,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public long position(TopicPartition partition, final Duration timeout) {
         acquireAndEnsureOpen();
         try {
-            // trans user partition to real partition
-            partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+            if (clusterChangeHandler.isFederationMode()) {
+                // trans user partition to real partition
+                partition = clusterChangeHandler.transUserToRealTopicPartition(partition);
+            }
+
             if (!this.subscriptions.isAssigned(partition))
                 throw new IllegalStateException("You can only check the position for partitions assigned to this consumer.");
 
@@ -2079,7 +2117,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public List<PartitionInfo> partitionsFor(String topic, Duration timeout) {
         acquireAndEnsureOpen();
         try {
-            if (clusterChangeHandler.isInnerTopic(topic)) {
+            if (!clusterChangeHandler.isFederationMode() || clusterChangeHandler.isInnerTopic(topic)) {
                 return partitionsForInnerTopic(topic, timeout);
             }
             String remoteTopic = clusterChangeHandler.toRemoteTopic(topic);
@@ -2162,6 +2200,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<String, List<PartitionInfo>> listTopics(Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return fetcher.getAllTopicMetadata(time.timer(timeout));
+            }
             Map<String, List<PartitionInfo>> realMap = fetcher.getAllTopicMetadata(time.timer(timeout));
             Map<String, List<PartitionInfo>> userMap = new HashMap<>();
             for (Map.Entry<String, List<PartitionInfo>> entry : realMap.entrySet()) {
@@ -2186,7 +2227,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public void pause(Collection<TopicPartition> partitions) {
         acquireAndEnsureOpen();
         try {
-            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            if (clusterChangeHandler.isFederationMode()) {
+                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            }
             log.debug("Pausing partitions {}", partitions);
             for (TopicPartition partition: partitions) {
                 subscriptions.pause(partition);
@@ -2207,7 +2250,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public void resume(Collection<TopicPartition> partitions) {
         acquireAndEnsureOpen();
         try {
-            partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            if (clusterChangeHandler.isFederationMode()) {
+                partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
+            }
             log.debug("Resuming partitions {}", partitions);
             for (TopicPartition partition: partitions) {
                 subscriptions.resume(partition);
@@ -2226,6 +2271,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Set<TopicPartition> paused() {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return Collections.unmodifiableSet(subscriptions.pausedPartitions());
+            }
             Set<TopicPartition> userSet = clusterChangeHandler.transRealToUserTopicPartition(subscriptions.pausedPartitions());
             return Collections.unmodifiableSet(userSet);
         } finally {
@@ -2339,6 +2387,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<TopicPartition, Long> beginningOffsets(Collection<TopicPartition> partitions, Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return fetcher.beginningOffsets(partitions, time.timer(timeout));
+            }
             partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             Map<TopicPartition, Long> realPartitionAndOffsetMap = fetcher.beginningOffsets(partitions, time.timer(timeout));
             if (realPartitionAndOffsetMap == null || realPartitionAndOffsetMap.isEmpty()) {
@@ -2399,6 +2450,9 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     public Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions, Duration timeout) {
         acquireAndEnsureOpen();
         try {
+            if (!clusterChangeHandler.isFederationMode()) {
+                return fetcher.endOffsets(partitions, time.timer(timeout));
+            }
             partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
             Map<TopicPartition, Long> realPartitionAndOffsetMap = fetcher.endOffsets(partitions, time.timer(timeout));
             if (realPartitionAndOffsetMap == null || realPartitionAndOffsetMap.isEmpty()) {
