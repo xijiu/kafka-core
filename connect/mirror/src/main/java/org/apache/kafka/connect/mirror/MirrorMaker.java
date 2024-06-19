@@ -279,13 +279,15 @@ public class MirrorMaker {
         }
     }
 
-    public static void main(String[] args) {
-        args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
-
+    private static boolean isMac() {
         String osName = System.getProperty("os.name").toLowerCase();
         System.out.println("osName is " + osName);
-        if (osName.contains("mac")) {
-            args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
+        return osName.contains("mac");
+    }
+
+    public static void main(String[] args) {
+        if (isMac()) {
+            args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
         }
 
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
@@ -305,12 +307,19 @@ public class MirrorMaker {
         }
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
-        clusters = new ArrayList<>();
-        clusters.add("kafka1");
+        if (isMac()) {
+            clusters = new ArrayList<>();
+            clusters.add("kafka1");
+        }
+
         try {
             log.info("Kafka MirrorMaker initializing ...");
 
             Properties props = Utils.loadProps(configFile.getPath());
+            if (isMac()) {
+                props.setProperty("kafka1.bootstrap.servers", "localhost:9092");
+                props.setProperty("kafka2.bootstrap.servers", "localhost:9093");
+            }
             Map<String, String> config = Utils.propsToStringMap(props);
             MirrorMaker mirrorMaker = new MirrorMaker(config, clusters, Time.SYSTEM);
             
