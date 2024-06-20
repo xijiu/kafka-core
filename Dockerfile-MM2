@@ -17,7 +17,7 @@ ENV BITNAMI_APP_NAME="kafka" \
 
 RUN chmod 777 /opt/bitnami/kafka/bin/connect-mirror-maker.sh \
     && mkdir -p /opt/bitnami/kafka/logs && chown 777 /opt/bitnami/kafka/logs -R \
-    && chmod 777 /opt/bitnami/kafka/start_mm2.sh
+    && chmod 777 /opt/bitnami/scripts/kafka/start_mm2.sh
 #USER 1001
 
-ENTRYPOINT [ "/opt/bitnami/kafka/start_mm2.sh" ]
+ENTRYPOINT [ "/opt/bitnami/scripts/kafka/start_mm2.sh" ]
