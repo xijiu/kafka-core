@@ -1,22 +1,17 @@
 package org.apache.kafka.clients.producer.federation;
 
-import org.apache.kafka.clients.producer.KafkaProducer;
-import org.apache.kafka.clients.producer.ProducerConfig;
-import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 import java.nio.ByteBuffer;
-import java.util.Date;
-import java.util.Properties;
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.*;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class ProducerTest1 {
     private final String bootstrapConfig;
     private final String topic;
+    private static final int partitions = 3;
 
     protected ProducerTest1(String bootstrapConfig, String topic) {
         this.bootstrapConfig = bootstrapConfig;
@@ -24,7 +19,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092,127.0.0.1:9093", "topic6");
+        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092", "consumer-subscribe-topic");
         performanceTest.produce();
     }
 
@@ -41,14 +36,15 @@ public class ProducerTest1 {
             @Override
             public void run() {
                 System.out.println("begin send");
-                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, "6"));
+                int partition = index.get() % partitions;
+                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, partition, null, String.format("KAFKA1: test message to TOPIC: %s, PARTITION: %d", topic, partition)));
                 try {
-                    future.get();
+                    RecordMetadata recordMetadata = future.get();
+                    System.out.println(new Date() + ":  send one msg " + index + " TOPIC: " + topic + "    PARTITION: " + recordMetadata.partition());
+                    index.incrementAndGet();
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
-
-                System.out.println(new Date() + ":  send one msg " + index.incrementAndGet());
             }
         }, 0, 1);
     }
@@ -60,6 +56,7 @@ public class ProducerTest1 {
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
         props.put(ProducerConfig.LINGER_MS_CONFIG, "1000");
+        props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
 //        ConsumerPerformanceTest.addSASL(props);
         return props;
     }
