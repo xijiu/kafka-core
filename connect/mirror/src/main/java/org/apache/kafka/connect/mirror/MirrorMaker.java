@@ -285,9 +285,20 @@ public class MirrorMaker {
         return osName.contains("mac");
     }
 
+    private static boolean isDeveloperSean() {
+        String userName = System.getProperty("user.name").toLowerCase();
+        System.out.println("user name is: " + userName);
+        return userName.equals("sean");
+    }
+
     public static void main(String[] args) {
+        args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
+
         if (isMac()) {
-            args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
+            args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
+            if (isDeveloperSean()) {
+                args = new String[]{"/Users/sean/Documents/cecloud/kafka/kafka-core/config/mm2.properties"};
+            }
         }
 
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
