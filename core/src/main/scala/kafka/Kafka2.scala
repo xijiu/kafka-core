@@ -80,11 +80,25 @@ object Kafka2 extends Logging {
     }
   }
 
+  def isMac: Boolean = {
+    val osName = System.getProperty("os.name").toLowerCase
+    System.out.println("osName is " + osName)
+    osName.contains("mac")
+  }
+
   def main(args: Array[String]): Unit = {
-    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
-    val newArgs = Array("/Users/likangning/product/kafka-core/config/server2.properties")
+//    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
+//    val newArgs = Array("/Users/likangning/product/kafka-core/config/server2.properties")
+
     try {
-      val serverProps = getPropsFromArgs(newArgs)
+      // args中配置kafka启动配置路径：server2.properties
+      val serverProps = getPropsFromArgs(args)
+      if (isMac) {
+        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
+        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka2")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka223")
+      }
+      println(s"for test ::: serverProps are $serverProps")
       val server = buildServer(serverProps)
 
       try {

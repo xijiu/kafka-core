@@ -81,18 +81,18 @@ object Kafka extends Logging {
     }
   }
 
+  def isMac: Boolean = {
+    val osName = System.getProperty("os.name").toLowerCase
+    System.out.println("osName is " + osName)
+    osName.contains("mac")
+  }
+
   def main(args: Array[String]): Unit = {
 //    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
 //    val newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
 
-    def isMac: Boolean = {
-      val osName = System.getProperty("os.name").toLowerCase
-      System.out.println("osName is " + osName)
-      osName.contains("mac")
-    }
-
-
     try {
+      // args中配置kafka启动配置路径：server.properties
       val serverProps = getPropsFromArgs(args)
       if (isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
