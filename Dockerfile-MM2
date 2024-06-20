@@ -15,15 +15,9 @@ COPY kafka-${kafka_version}/kafka_${scala_version}-${kafka_version}-SNAPSHOT /op
 ENV BITNAMI_APP_NAME="kafka" \
     BITNAMI_IMAGE_VERSION="${kafka_version}"
 
-RUN echo " \
-    sed  "s/\${LOCAL_KAFKA}/$LOCAL_KAFKA/g" /opt/bitnami/kafka/config/mm2.properties -i \n \
-    sed  "s/\${REMOTE_KAFKA}/$REMOTE_KAFKA/g" /opt/bitnami/kafka/config/mm2.properties -i \n \
-    /opt/bitnami/kafka/bin/connect-mirror-maker.sh /opt/bitnami/kafka/config/mm2.properties \
-    " > /opt/bitnami/kafka/start_mm2.sh
-
 RUN chmod 777 /opt/bitnami/kafka/bin/connect-mirror-maker.sh \
-    && chmod 777 /opt/bitnami/kafka/config/mm2.properties \
     && mkdir -p /opt/bitnami/kafka/logs && chown 777 /opt/bitnami/kafka/logs -R \
     && chmod 777 /opt/bitnami/kafka/start_mm2.sh
 #USER 1001
+
 ENTRYPOINT [ "/opt/bitnami/kafka/start_mm2.sh" ]
