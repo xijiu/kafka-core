@@ -6,6 +6,7 @@ ARG scala_version=2.13
 LABEL maintainer = "Bitnami <containers@bitnami.com>"
 COPY certs /
 COPY prebuildfs /
+COPY rootfs /
 
 # Install required system packages and dependencies
 RUN dnf install -y --nodocs java-11-openjdk socat openssl nc krb5-workstation net-tools iputils\
@@ -21,3 +22,4 @@ RUN chmod 777 /opt/bitnami/kafka/bin/connect-mirror-maker.sh \
 #USER 1001
 
 ENTRYPOINT [ "/opt/bitnami/scripts/kafka/start_mm2.sh" ]
+              /opt/bitnami/scripts/kafka/start_mm2.sh
