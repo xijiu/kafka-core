@@ -1331,17 +1331,22 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             return;
         }
         clusterChangeHandler.maybeResetMetadata(new ClusterChangeHandler.ClusterChangeListener() {
-            private Map<TopicPartition, SubscriptionState.FetchPosition> oldUserPartitionMap = null;
+            private Map<TopicPartition, AssignPositionBean> oldUserPartitionMap = null;
             @Override
             public void beforeChange() {
                 long begin = System.currentTimeMillis();
                 log.info("trigger cluster change (assign mode)");
                 Set<TopicPartition> oldAssignedPartitions = subscriptions.assignedPartitions();
 
-                Map<TopicPartition, SubscriptionState.FetchPosition> tmpOldUserPartitionMap = new HashMap<>();
+                Map<TopicPartition, AssignPositionBean> tmpOldUserPartitionMap = new HashMap<>();
                 for (TopicPartition oldAssignedPartition : oldAssignedPartitions) {
-                    SubscriptionState.FetchPosition fetchPosition = subscriptions.position(oldAssignedPartition);
-                    tmpOldUserPartitionMap.put(oldAssignedPartition, fetchPosition);
+                    SubscriptionState.FetchPosition position = subscriptions.position(oldAssignedPartition);
+                    SubscriptionState.FetchPosition sourcePosition = subscriptions.sourcePosition(oldAssignedPartition);
+                    boolean connectSourceTopic = !clusterChangeHandler.isRemoteTopic(oldAssignedPartition.topic());
+
+                    AssignPositionBean assignPositionBean = new AssignPositionBean(
+                            connectSourceTopic, position, sourcePosition);
+                    tmpOldUserPartitionMap.put(oldAssignedPartition, assignPositionBean);
                 }
                 oldUserPartitionMap = clusterChangeHandler.transRealToUserTopicPartition(tmpOldUserPartitionMap);
                 log.info("before changeClusterUnderUserAssign, real partition {}, user partition {}",
@@ -1352,21 +1357,67 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
             @Override
             public void afterChange() {
-                // 首先制定要消费的partitions
+                // 首先指定要消费的partitions
                 assign(oldUserPartitionMap.keySet());
-                // 遍历所有手动指定的partition，然后指定消费位点
-                for (Map.Entry<TopicPartition, SubscriptionState.FetchPosition> entry : oldUserPartitionMap.entrySet()) {
-                    TopicPartition topicPartition = entry.getKey();
-                    SubscriptionState.FetchPosition fetchPosition = entry.getValue();
-                    if (fetchPosition != null) {
-                        seek(topicPartition, fetchPosition.offset);
-                        log.info("assign mode, re seek position, tp {}, new offset {}", topicPartition, fetchPosition.offset);
-                    } else {
-                        log.warn("assign mode, tp {}, fetchPosition is empty", topicPartition);
+
+                Set<TopicPartition> newAssignedPartitions = subscriptions.assignedPartitions();
+
+                for (TopicPartition newAssignedPartition : newAssignedPartitions) {
+                    TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(newAssignedPartition);
+                    AssignPositionBean oldAssignPositionBean = oldUserPartitionMap.get(userPartition);
+                    boolean oldConnectSource = oldAssignPositionBean.isConnectSourceTopic;
+                    boolean newConnectSource = !clusterChangeHandler.isRemoteTopic(newAssignedPartition.topic());
+
+                    // 旧连接是source，新连接是target。发生切换的话，需要将当前partition标记为 AWAIT_RESET
+                    if (oldConnectSource && !newConnectSource) {
+                        subscriptions.markOffsetNeedTrans(newAssignedPartition, oldAssignPositionBean.position);
+
+                        log.info("assign mode, mark offset need trans, tp {}, source position {}",
+                                newAssignedPartition, oldAssignPositionBean.position);
+                    }
+
+                    // 旧连接是target，新连接是source。那么只需要重新seek一下即可
+                    if (!oldConnectSource && newConnectSource) {
+                        subscriptions.clearSourcePosition(newAssignedPartition);
+                        seek(newAssignedPartition, oldAssignPositionBean.sourcePosition.offset);
+
+                        log.info("assign mode, execute re seek position, tp {}, new position {}",
+                                newAssignedPartition, oldAssignPositionBean.sourcePosition.offset);
                     }
                 }
             }
         });
+    }
+
+    private static class AssignPositionBean {
+        /**
+         * 是否连接的source topic
+         */
+        private final boolean isConnectSourceTopic;
+
+        /**
+         * 对应字段 SubscriptionState.TopicPartitionState#sourcePosition
+         */
+        private final SubscriptionState.FetchPosition sourcePosition;
+
+        /**
+         * 对应字段 SubscriptionState.TopicPartitionState#position
+         */
+        private final SubscriptionState.FetchPosition position;
+
+        private AssignPositionBean(boolean isConnectSourceTopic,
+                                   SubscriptionState.FetchPosition sourcePosition,
+                                   SubscriptionState.FetchPosition position) {
+            this.isConnectSourceTopic = isConnectSourceTopic;
+            this.sourcePosition = sourcePosition;
+            this.position = position;
+        }
+
+        @Override
+        public String toString() {
+            return String.format("AssignPositionBean{isConnectSourceTopic=%b, sourcePosition=%s, position=%s}",
+                    isConnectSourceTopic, sourcePosition, position);
+        }
     }
 
     private void changeClusterWithSubscription() {

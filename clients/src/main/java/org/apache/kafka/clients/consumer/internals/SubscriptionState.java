@@ -421,17 +421,27 @@ public class SubscriptionState {
      *
      */
     public void seekUnvalidated(TopicPartition tp, FetchPosition position) {
-        TopicPartitionState topicPartitionState = assignedState(tp);
+//        TopicPartitionState topicPartitionState = assignedState(tp);
+//
+//        boolean remoteTopic = clusterChangeHandler.isRemoteTopic(tp.topic());
+//        boolean manualAssign = hasUserAssignment();
+//
+//        // 这种情况说明需要进行offset转换
+//        if (remoteTopic && manualAssign) {
+//            topicPartitionState.markOffsetNeedTrans(position);
+//        } else {
+//            topicPartitionState.seekUnvalidated(position);
+//        }
 
-        boolean remoteTopic = clusterChangeHandler.isRemoteTopic(tp.topic());
-        boolean manualAssign = hasUserAssignment();
+        assignedState(tp).seekUnvalidated(position);
+    }
 
-        // 这种情况说明需要进行offset转换
-        if (remoteTopic && manualAssign) {
-            topicPartitionState.markOffsetNeedTrans(position);
-        } else {
-            topicPartitionState.seekUnvalidated(position);
-        }
+    public void markOffsetNeedTrans(TopicPartition tp, FetchPosition sourcePosition) {
+        assignedState(tp).markOffsetNeedTrans(sourcePosition);
+    }
+
+    public void clearSourcePosition(TopicPartition tp) {
+        assignedState(tp).clearSourceOffset();
     }
 
     synchronized void maybeSeekUnvalidated(TopicPartition tp, FetchPosition position, OffsetResetStrategy requestedResetStrategy) {
@@ -583,6 +593,10 @@ public class SubscriptionState {
 
     public synchronized FetchPosition position(TopicPartition tp) {
         return assignedState(tp).position;
+    }
+
+    public synchronized FetchPosition sourcePosition(TopicPartition tp) {
+        return assignedState(tp).sourcePosition;
     }
 
     synchronized Long partitionLag(TopicPartition tp, IsolationLevel isolationLevel) {
@@ -788,9 +802,16 @@ public class SubscriptionState {
     private static class TopicPartitionState {
 
         private FetchState fetchState;
+
         /** 此项，只有在assign模式，且当前consumer消费远端topic的时候，才会存在；
-         * 其实也是用户可见的partition，用户操作位点时，都是针对的此选项 */
+         * 用户视角的offset，用户操作位点时，都是针对的此选项 */
         private FetchPosition sourcePosition;
+
+        /** 永远存放要拉取的实际位点，与开源语义对齐
+         * 1. 如果当前连接的是源topic，即不带前缀的。那么此项值就是这个TP真实的position，且字段 sourcePosition 为 empty
+         * 2. 如果当前连接的是目标topic，即带前缀的。那么此项值就是这个TP真实的position，且字段 sourcePosition 有值
+         * 不论连接的local topic还是remote topic，此项值均是实际视角的offset
+         * */
         private FetchPosition position; // last consumed position
 
         private Long highWatermark; // the high watermark from last fetch
@@ -832,6 +853,10 @@ public class SubscriptionState {
             });
             log.info("mark topic partition {} need transfer offset, source offset is {}",
                     topicPartition, position.offset);
+        }
+
+        private void clearSourceOffset() {
+            this.sourcePosition = null;
         }
 
         private void transitionState(FetchState newState, Runnable runIfTransitioned) {
