@@ -421,19 +421,20 @@ public class SubscriptionState {
      *
      */
     public void seekUnvalidated(TopicPartition tp, FetchPosition position) {
-//        TopicPartitionState topicPartitionState = assignedState(tp);
-//
-//        boolean remoteTopic = clusterChangeHandler.isRemoteTopic(tp.topic());
-//        boolean manualAssign = hasUserAssignment();
-//
-//        // 这种情况说明需要进行offset转换
-//        if (remoteTopic && manualAssign) {
-//            topicPartitionState.markOffsetNeedTrans(position);
-//        } else {
-//            topicPartitionState.seekUnvalidated(position);
-//        }
+        TopicPartitionState topicPartitionState = assignedState(tp);
 
-        assignedState(tp).seekUnvalidated(position);
+        boolean remoteTopic = clusterChangeHandler.isRemoteTopic(tp.topic());
+        boolean manualAssign = hasUserAssignment();
+
+        // 如果需要进行offset转换，直接将其标记为await_reset，即可，等待后续的poll逻辑
+        if (remoteTopic && manualAssign) {
+            topicPartitionState.markOffsetNeedTrans(position);
+        } else {
+            // 不需要转换，直接定位position即可
+            topicPartitionState.seekUnvalidated(position);
+        }
+
+//        assignedState(tp).seekUnvalidated(position);
     }
 
     public void markOffsetNeedTrans(TopicPartition tp, FetchPosition sourcePosition) {
