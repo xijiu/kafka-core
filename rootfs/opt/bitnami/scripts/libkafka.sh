@@ -140,6 +140,10 @@ kafka_create_alias_environment_variables() {
         "TRANSACTION_STATE_LOG_REPLICATION_FACTOR"
         "ZOOKEEPER_CONNECT"
         "ZOOKEEPER_CONNECTION_TIMEOUT_MS"
+        "FEDERATION_MODE"
+        "FEDERATION_SEQ"
+        "FEDERATION_LOCAL_CLUSTER_NAME"
+        "FEDERATION_REMOTE_CLUSTER_NAME"
     )
     kafka_declare_alias_env "KAFKA_CFG_LOG_DIRS" "KAFKA_LOGS_DIRS"
     kafka_declare_alias_env "KAFKA_CFG_LOG_SEGMENT_BYTES" "KAFKA_SEGMENT_BYTES"
