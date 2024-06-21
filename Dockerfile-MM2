@@ -21,4 +21,6 @@ RUN chmod 777 /opt/bitnami/kafka/bin/connect-mirror-maker.sh \
     && chmod 777 /opt/bitnami/scripts/kafka/start_mm2.sh
 #USER 1001
 
+RUN chmod +x /opt/bitnami/scripts/kafka/start_mm2.sh
+
 ENTRYPOINT [ "/opt/bitnami/scripts/kafka/start_mm2.sh" ]
