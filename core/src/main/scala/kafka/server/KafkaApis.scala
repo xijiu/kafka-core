@@ -316,7 +316,12 @@ class KafkaApis(val requestChannel: RequestChannel,
         }
       }
       override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
-        if (newState == ClusterState.FEDERATION_CONNECTING) {
+        if (newState == ClusterState.FEDERATION_DISASTER && oldState == ClusterState.FEDERATION_STABLE) {
+          val groups = groupCoordinator.groupManager.currentGroups
+          for (group <- groups) {
+            val currentGroupMetadata = groupCoordinator.groupManager.getGroup(group.groupId).get
+            groupCoordinator.maybePrepareRebalance(currentGroupMetadata, "the other cluster went down, trigger rebalance", null)
+          }
         }
       }
     }

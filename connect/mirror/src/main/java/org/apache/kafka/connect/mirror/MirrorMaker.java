@@ -285,9 +285,20 @@ public class MirrorMaker {
         return osName.contains("mac");
     }
 
+    private static boolean isDeveloperSean() {
+        String userName = System.getProperty("user.name").toLowerCase();
+        System.out.println("user name is: " + userName);
+        return userName.equals("sean");
+    }
+
     public static void main(String[] args) {
+        args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
+
         if (isMac()) {
-            args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
+            args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
+            if (isDeveloperSean()) {
+                args = new String[]{"/Users/sean/Documents/cecloud/kafka/kafka-core/config/mm2.properties"};
+            }
         }
 
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
@@ -309,7 +320,7 @@ public class MirrorMaker {
         List<String> clusters = ns.getList("clusters");
         if (isMac()) {
             clusters = new ArrayList<>();
-            clusters.add("kafka1");
+            clusters.add("__cluster1");
         }
 
         try {
@@ -317,8 +328,8 @@ public class MirrorMaker {
 
             Properties props = Utils.loadProps(configFile.getPath());
             if (isMac()) {
-                props.setProperty("kafka1.bootstrap.servers", "localhost:9092");
-                props.setProperty("kafka2.bootstrap.servers", "localhost:9093");
+                props.setProperty("__cluster1.bootstrap.servers", "localhost:9092");
+                props.setProperty("__cluster2.bootstrap.servers", "localhost:9093");
             }
             Map<String, String> config = Utils.propsToStringMap(props);
             MirrorMaker mirrorMaker = new MirrorMaker(config, clusters, Time.SYSTEM);

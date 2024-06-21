@@ -57,7 +57,7 @@ public class ConsumerAssignTest1 {
 
     private Properties getCommonProperties() {
         Properties props = new Properties();
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, "ProducerPerformanceTest2");
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "AssignTestConsumerGroup");
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapConfig);
         props.put(ConsumerConfig.CLIENT_DNS_LOOKUP_CONFIG, "use_all_dns_ips");
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
