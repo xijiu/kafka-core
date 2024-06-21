@@ -317,14 +317,14 @@ public class MirrorMaker2 {
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
         clusters = new ArrayList<>();
-        clusters.add("kafka2");
+        clusters.add("__cluster2");
         try {
             log.info("Kafka MirrorMaker initializing ...");
 
             Properties props = Utils.loadProps(configFile.getPath());
             if (isMac()) {
-                props.setProperty("kafka1.bootstrap.servers", "localhost:9092");
-                props.setProperty("kafka2.bootstrap.servers", "localhost:9093");
+                props.setProperty("__cluster1.bootstrap.servers", "localhost:9092");
+                props.setProperty("__cluster2.bootstrap.servers", "localhost:9093");
             }
             Map<String, String> config = Utils.propsToStringMap(props);
             MirrorMaker2 mirrorMaker = new MirrorMaker2(config, clusters, Time.SYSTEM);

@@ -320,7 +320,7 @@ public class MirrorMaker {
         List<String> clusters = ns.getList("clusters");
         if (isMac()) {
             clusters = new ArrayList<>();
-            clusters.add("kafka1");
+            clusters.add("__cluster1");
         }
 
         try {
@@ -328,8 +328,8 @@ public class MirrorMaker {
 
             Properties props = Utils.loadProps(configFile.getPath());
             if (isMac()) {
-                props.setProperty("kafka1.bootstrap.servers", "localhost:9092");
-                props.setProperty("kafka2.bootstrap.servers", "localhost:9093");
+                props.setProperty("__cluster1.bootstrap.servers", "localhost:9092");
+                props.setProperty("__cluster2.bootstrap.servers", "localhost:9093");
             }
             Map<String, String> config = Utils.propsToStringMap(props);
             MirrorMaker mirrorMaker = new MirrorMaker(config, clusters, Time.SYSTEM);

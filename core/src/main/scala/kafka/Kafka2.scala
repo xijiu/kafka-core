@@ -104,9 +104,9 @@ object Kafka2 extends Logging {
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka2")
         serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka223")
         if (isDeveloperSean) {
-          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/kafka2")
-          serverProps.setProperty("log.dirs", "/Users/sean/kafka/kafka2")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka2")
+          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
+          serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")
+          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster2")
         }
       }
       println(s"for test ::: serverProps are $serverProps")
