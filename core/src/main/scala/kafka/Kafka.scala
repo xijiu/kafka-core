@@ -94,16 +94,18 @@ object Kafka extends Logging {
   }
 
   def main(args: Array[String]): Unit = {
-//    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
-//    val newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+    var newArgs = args
+    if (isMac) {
+      newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+    }
 
     try {
       // args中配置kafka启动配置路径：server.properties
-      val serverProps = getPropsFromArgs(args)
+      val serverProps = getPropsFromArgs(newArgs)
       if (isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka112")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka113")
         if (isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")

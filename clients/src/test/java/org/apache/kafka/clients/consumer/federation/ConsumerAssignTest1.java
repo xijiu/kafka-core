@@ -28,8 +28,7 @@ public class ConsumerAssignTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerAssignTest1 consumerSubscribeTest1 = new ConsumerAssignTest1("127.0.0.1:9092,127.0.0.1:9093", "topic1");
-//        ConsumerAssignTest1 consumerSubscribeTest1 = new ConsumerAssignTest1("127.0.0.1:9093", "topic1");
+        ConsumerAssignTest1 consumerSubscribeTest1 = new ConsumerAssignTest1("127.0.0.1:9092,127.0.0.1:9093", "topicB");
         consumerSubscribeTest1.consume();
     }
 
@@ -68,7 +67,6 @@ public class ConsumerAssignTest1 {
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "1");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1");
-//        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;
     }
 }

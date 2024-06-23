@@ -1364,6 +1364,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
                 for (TopicPartition newAssignedPartition : newAssignedPartitions) {
                     TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(newAssignedPartition);
+                    System.out.printf("for test ::: userPartition is %s, newAssignedPartition %s, oldUserPartitionMap %s, %n", userPartition, newAssignedPartition, oldUserPartitionMap);
                     AssignPositionBean oldAssignPositionBean = oldUserPartitionMap.get(userPartition);
                     boolean oldConnectSource = oldAssignPositionBean.isConnectSourceTopic;
                     boolean newConnectSource = !clusterChangeHandler.isRemoteTopic(newAssignedPartition.topic());
@@ -1406,11 +1407,11 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         private final SubscriptionState.FetchPosition position;
 
         private AssignPositionBean(boolean isConnectSourceTopic,
-                                   SubscriptionState.FetchPosition sourcePosition,
-                                   SubscriptionState.FetchPosition position) {
+                                   SubscriptionState.FetchPosition position,
+                                   SubscriptionState.FetchPosition sourcePosition) {
             this.isConnectSourceTopic = isConnectSourceTopic;
-            this.sourcePosition = sourcePosition;
             this.position = position;
+            this.sourcePosition = sourcePosition;
         }
 
         @Override

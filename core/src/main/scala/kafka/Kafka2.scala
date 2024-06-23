@@ -93,16 +93,22 @@ object Kafka2 extends Logging {
   }
 
   def main(args: Array[String]): Unit = {
-//    System.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
-//    val newArgs = Array("/Users/likangning/product/kafka-core/config/server2.properties")
+    var newArgs = args
+    if (isMac) {
+      newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+    }
 
     try {
       // args中配置kafka启动配置路径：server2.properties
-      val serverProps = getPropsFromArgs(args)
+      val serverProps = getPropsFromArgs(newArgs)
       if (isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka2")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka223")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka224")
+        serverProps.setProperty("listeners", "PLAINTEXT://:9093")
+        serverProps.setProperty("federation.seq", "2")
+        serverProps.setProperty("federation.local.cluster.name", "__cluster2")
+        serverProps.setProperty("federation.remote.cluster.name", "__cluster1")
         if (isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")

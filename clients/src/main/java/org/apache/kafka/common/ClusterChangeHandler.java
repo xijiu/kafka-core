@@ -33,7 +33,8 @@ public class ClusterChangeHandler {
     private long allNodesDisconnectStartTime = -1L;
     private final Set<String> disconnectNodes = new ConcurrentSkipListSet<>();
     private final Metadata metadata;
-    private volatile boolean prepareResetMetadata = false;
+    /** 元数据正在重置中 */
+    private volatile boolean onMetadataReset = false;
     private final AbstractConfig config;
     private final boolean enable;
     private volatile String federationLocalClusterAlias;
@@ -102,9 +103,22 @@ public class ClusterChangeHandler {
         if (!isFederationMode()) {
             return;
         }
-        disconnectNodes.add(nodeId);
-        System.out.println("for test ::: markNodeDisconnection, nodeId " + nodeId);
-        log.info("node {} marked disconnect, all disconnect nodes are {}", nodeId, disconnectNodes);
+        if (onMetadataReset) {
+            return;
+        }
+        int nodeIdInt = Integer.parseInt(nodeId);
+        // 我们后端的broker编号均是从1000开始的，因此框定其小于1000万
+        if (nodeIdInt < 0 || nodeIdInt > 10000000) {
+            log.warn("node {} mark disconnected, just ignore", nodeId);
+            return;
+        }
+        Node node = metadata.fetch().nodeById(nodeIdInt);
+        if (node != null) {
+            disconnectNodes.add(nodeId);
+            log.info("node {} marked disconnect, all disconnect nodes are {}", nodeId, disconnectNodes);
+        } else {
+            log.warn("node {} can not find", nodeId);
+        }
     }
 
     public boolean allNodeCrashed() {
@@ -148,17 +162,22 @@ public class ClusterChangeHandler {
 
         int totalNodeNum = metadata.fetch().nodes().size();
         if (totalNodeNum == disconnectNodes.size()) {
-            if (listener != null) {
-                listener.beforeChange();
-            }
-            disconnectNodes.clear();
-            allNodesDisconnectStartTime = -1;
-            federationLocalClusterAlias = null;
-            federationRemoteClusterAlias = null;
-            doResetMetadata();
-            epoch++;
-            if (listener != null) {
-                listener.afterChange();
+            try {
+                onMetadataReset = true;
+                if (listener != null) {
+                    listener.beforeChange();
+                }
+                disconnectNodes.clear();
+                allNodesDisconnectStartTime = -1;
+                federationLocalClusterAlias = null;
+                federationRemoteClusterAlias = null;
+                doResetMetadata();
+                epoch++;
+                if (listener != null) {
+                    listener.afterChange();
+                }
+            } finally {
+                onMetadataReset = false;
             }
         }
     }

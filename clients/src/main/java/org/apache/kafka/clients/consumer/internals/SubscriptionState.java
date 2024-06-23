@@ -239,7 +239,7 @@ public class SubscriptionState {
         for (TopicPartition partition : partitions) {
             TopicPartitionState state = assignment.stateValue(partition);
             if (state == null)
-                state = new TopicPartitionState(partition, clusterChangeHandler, this, log);
+                state = new TopicPartitionState(partition, clusterChangeHandler, this);
             partitionToState.put(partition, state);
 
             manualSubscribedTopics.add(partition.topic());
@@ -286,7 +286,7 @@ public class SubscriptionState {
         for (TopicPartition tp : assignments) {
             TopicPartitionState state = this.assignment.stateValue(tp);
             if (state == null)
-                state = new TopicPartitionState(tp, clusterChangeHandler, this, log);
+                state = new TopicPartitionState(tp, clusterChangeHandler, this);
             assignedPartitionStates.put(tp, state);
         }
 
@@ -829,7 +829,7 @@ public class SubscriptionState {
         private final Logger log;
 
         TopicPartitionState(TopicPartition topicPartition, ClusterChangeHandler clusterChangeHandler,
-                            SubscriptionState subscriptionState, Logger log) {
+                            SubscriptionState subscriptionState) {
             this.paused = false;
             this.fetchState = FetchStates.INITIALIZING;
             this.position = null;
@@ -842,7 +842,7 @@ public class SubscriptionState {
             this.clusterChangeHandler = clusterChangeHandler;
             this.topicPartition = topicPartition;
             this.subscriptionState = subscriptionState;
-            this.log = log;
+            this.log = new LogContext().logger(SubscriptionState.class);
         }
 
         private void markOffsetNeedTrans(FetchPosition position) {
@@ -852,6 +852,7 @@ public class SubscriptionState {
                 this.resetStrategy = OffsetResetStrategy.OFFSET_TRANS;
                 this.nextRetryTimeMs = null;
             });
+
             log.info("mark topic partition {} need transfer offset, source offset is {}",
                     topicPartition, position.offset);
         }

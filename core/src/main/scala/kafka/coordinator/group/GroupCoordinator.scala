@@ -1023,6 +1023,7 @@ class GroupCoordinator(val brokerId: Int,
                                        offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
                                        responseCallback: immutable.Map[TopicPartition, Errors] => Unit): Unit = {
 
+    // 当前集群正在订阅的topic partition
     val tpSet = group.getFederationGroupTopicPartition()
     val offsetMap = group.allOffsets
     val validPartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
@@ -1030,19 +1031,28 @@ class GroupCoordinator(val brokerId: Int,
     offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) => validPartitionMap.put(topicPartition, offsetAndMetadata) }
     validPartitionMap.filterInPlace((tp, offsetMetadata) => {
       var result: Boolean = false
+      // 如果是当前集群订阅的TP，那么不应该由对端集群来提交位点
       if (tpSet != null && tpSet.contains(tp)) {
+        info(s"ignore offset commit, because tp is managed by current cluster, " +
+          s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
         result = false
       } else {
         if (!offsetMap.contains(tp)) {
+          info(s"ignore offset commit, can not find tp, " +
+            s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
           result = false
         } else {
           val localOffset = offsetMap(tp).offset
           result = offsetMetadata.offset > localOffset
+
+          if (!result) {
+            info(s"ignore offset commit, try commit offset ${offsetMetadata.offset}, but local offset $localOffset " +
+              s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
+          }
         }
       }
       if (!result) {
         ignorePartitionMap += tp -> offsetMetadata
-        info(s"ignore offset commit, group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
       }
       result
     })
