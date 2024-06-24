@@ -1439,14 +1439,45 @@ class KafkaApis(val requestChannel: RequestChannel,
       brokers.mkString(","), request.header.correlationId, request.header.clientId))
 
     requestHelper.sendResponseMaybeThrottle(request, requestThrottleMs => {
+      var isOriginClient = false
+      if (KafkaConfig.FederationOriginMode) {
+        val taggedFields = metadataRequest.data().unknownTaggedFields()
+        if (taggedFields.size() == 0) {
+          isOriginClient = true
+        }
+      }
+
+      def generateMetadataResponseTopics(topicNames: Set[String]): util.List[MetadataResponseData.MetadataResponseTopic] = {
+        val list = topicNames.toList.map { name =>
+          // 创建一个新的 MetadataResponseTopic 对象
+          new MetadataResponseData.MetadataResponseTopic()
+            .setName(name)
+            .setErrorCode(Errors.BROKER_NOT_AVAILABLE.code())
+            .setIsInternal(false)
+            .setPartitions(new java.util.ArrayList())
+        }
+        list.asJava
+      }
+
+      val topicMetadataResult: util.List[MetadataResponseTopic] = if (KafkaConfig.FederationOriginMode) {
+        if (isOriginClient) {
+          generateMetadataResponseTopics(topics)
+        } else {
+          completeTopicMetadata.asJava
+        }
+      } else {
+        completeTopicMetadata.asJava
+      }
+
       val metadataResponse = MetadataResponse.prepareResponse(
         requestVersion,
         requestThrottleMs,
         brokers.flatMap(_.endpoints.get(request.context.listenerName.value())).toList.asJava,
         clusterId,
         metadataSupport.controllerId.getOrElse(MetadataResponse.NO_CONTROLLER_ID),
-        completeTopicMetadata.asJava,
+        topicMetadataResult,
         clusterAuthorizedOperations)
+
       if (KafkaConfig.FederationOriginMode) {
         val taggedFields = metadataResponse.data().unknownTaggedFields()
         val local = new RawTaggedField(1, KafkaConfig.FederationOriginLocalClusterName.getBytes(StandardCharsets.UTF_8))

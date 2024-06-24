@@ -64,4 +64,14 @@ object ToolsUtils {
         println(s"%-${maxLengthOfDisplayName}s : $specifier".format(metricName, value))
     }
   }
+
+  def isMac: Boolean = {
+    val osName = System.getProperty("os.name").toLowerCase
+    osName.contains("mac")
+  }
+
+  def isDeveloperSean: Boolean = {
+    val userName = System.getProperty("user.name").toLowerCase
+    userName == "sean"
+  }
 }

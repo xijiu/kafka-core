@@ -67,8 +67,8 @@ public class ConsumerSubscribeTest1 {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "1");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "4096");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "40960");
         return props;
     }
 }

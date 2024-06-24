@@ -24,6 +24,7 @@ import org.apache.kafka.common.message.MetadataResponseData;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.ByteBufferAccessor;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
 
 import java.nio.ByteBuffer;
 import java.util.Collection;
@@ -102,6 +103,10 @@ public class MetadataRequest extends AbstractRequest {
                         throw new UnsupportedVersionException("MetadataRequest version " + version +
                             " does not support non-zero topic IDs.");
                 });
+            }
+            List<RawTaggedField> rawTaggedFields = data.unknownTaggedFields();
+            if (rawTaggedFields.isEmpty()) {
+                rawTaggedFields.add(new RawTaggedField(101, new byte[0]));
             }
             return new MetadataRequest(data, version);
         }

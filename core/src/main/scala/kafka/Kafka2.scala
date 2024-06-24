@@ -20,7 +20,7 @@ package kafka
 import joptsimple.OptionParser
 import kafka.server.{KafkaConfig, KafkaRaftServer, KafkaServer, Server}
 import kafka.utils.Implicits._
-import kafka.utils.{CommandLineUtils, Exit, Logging}
+import kafka.utils.{CommandLineUtils, Exit, Logging, ToolsUtils}
 import org.apache.kafka.common.utils._
 
 import java.util.Properties
@@ -80,28 +80,16 @@ object Kafka2 extends Logging {
     }
   }
 
-  def isMac: Boolean = {
-    val osName = System.getProperty("os.name").toLowerCase
-    System.out.println("osName is " + osName)
-    osName.contains("mac")
-  }
-
-  def isDeveloperSean: Boolean = {
-    val userName = System.getProperty("user.name").toLowerCase
-    System.out.println("user name is: " + userName)
-    userName == "sean"
-  }
-
   def main(args: Array[String]): Unit = {
     var newArgs = args
-    if (isMac) {
+    if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
     }
 
     try {
       // args中配置kafka启动配置路径：server2.properties
       val serverProps = getPropsFromArgs(newArgs)
-      if (isMac) {
+      if (ToolsUtils.isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka2")
         serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka224")
@@ -109,7 +97,7 @@ object Kafka2 extends Logging {
         serverProps.setProperty("federation.seq", "2")
         serverProps.setProperty("federation.local.cluster.name", "__cluster2")
         serverProps.setProperty("federation.remote.cluster.name", "__cluster1")
-        if (isDeveloperSean) {
+        if (ToolsUtils.isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")
           serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster2")
