@@ -84,6 +84,9 @@ object Kafka extends Logging {
     var newArgs = args
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+      if (isDeveloperSean) {
+        newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
+      }
     }
 
     try {

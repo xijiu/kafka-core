@@ -34,7 +34,7 @@ public class DefaultTopicFilter implements TopicFilter {
     public static final String TOPICS_INCLUDE_DEFAULT = ".*";
 
     public static final String CLUSTER_ALIAS_CONFIG = "clusters";
-    private static final String CLUSTER_ALIAS_DOC = "List of topics and/or regexes to replicate.";
+    private static final String CLUSTER_ALIAS_DOC = "List of clusters and/or regexes to replicate.";
     public static final String CLUSTER_ALIAS_DEFAULT = "__cluster1, __cluster2";
 
     public static final String TOPICS_EXCLUDE_CONFIG = "topics.exclude";
