@@ -1,4 +1,4 @@
-package org.apache.kafka.clients.consumer.federation;
+package org.apache.kafka.clients.consumer.federation.jqTest;
 
 import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.common.Common;
@@ -8,20 +8,20 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import java.time.Duration;
 import java.util.*;
 
-public class ConsumerSubscribeTest3 {
+public class ConsumerSubscribeTest1 {
 
     private final String bootstrapConfig;
 
     private final String topic;
 
-    protected ConsumerSubscribeTest3(String bootstrapConfig, String topic) {
+    protected ConsumerSubscribeTest1(String bootstrapConfig, String topic) {
         this.bootstrapConfig = bootstrapConfig;
         this.topic = topic;
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest3 consumerSubscribeTest1 = new ConsumerSubscribeTest3("127.0.0.1:9092", "consumer-subscribe-topic");
-        consumerSubscribeTest1.consume();
+        ConsumerSubscribeTest1 consumerSubscribeTest3 = new ConsumerSubscribeTest1("127.0.0.1:9092", "consumer-subscribe-topic");
+        consumerSubscribeTest3.consume();
     }
 
 
@@ -29,7 +29,6 @@ public class ConsumerSubscribeTest3 {
     private void consume() {
         KafkaConsumer<String, String> kafkaConsumer = new KafkaConsumer<>(getCommonProperties());
         List<String> topicList = new ArrayList<>(Arrays.asList(topic.split(",")));
-        System.out.println("topicList is: " + topicList);
 
         kafkaConsumer.subscribe(topicList, new ConsumerRebalanceListener() {
             @Override
@@ -51,7 +50,7 @@ public class ConsumerSubscribeTest3 {
                 System.out.printf("消费kafka1集群上的消息：topic: %s, partition: %s, offset: %d, message body: %s \n", record.topic(), realPartition, record.offset(), record.value());
             }
             kafkaConsumer.commitSync();
-            Common.sleepSecond(2);
+            Common.sleepSecond(4);
             System.out.println("current subscription topics are: " + kafkaConsumer.subscription());
         }
     }
