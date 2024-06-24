@@ -20,6 +20,7 @@ import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.config.ConfigDef.Type;
 import org.apache.kafka.common.config.ConfigDef.Importance;
+import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.common.utils.ConfigUtils;
 
 import java.util.Map;
@@ -32,10 +33,14 @@ public class DefaultTopicFilter implements TopicFilter {
     private static final String TOPICS_INCLUDE_DOC = "List of topics and/or regexes to replicate.";
     public static final String TOPICS_INCLUDE_DEFAULT = ".*";
 
+    public static final String CLUSTER_ALIAS_CONFIG = "clusters";
+    private static final String CLUSTER_ALIAS_DOC = "List of topics and/or regexes to replicate.";
+    public static final String CLUSTER_ALIAS_DEFAULT = "__cluster1, __cluster2";
+
     public static final String TOPICS_EXCLUDE_CONFIG = "topics.exclude";
     public static final String TOPICS_EXCLUDE_CONFIG_ALIAS = "topics.blacklist";
     private static final String TOPICS_EXCLUDE_DOC = "List of topics and/or regexes that should not be replicated.";
-    public static final String TOPICS_EXCLUDE_DEFAULT = ".*[\\-\\.]internal, .*\\.replica, __.*";
+    public static final String TOPICS_EXCLUDE_DEFAULT = ".*[\\-\\.]internal, .*\\.replica";
 
     private Pattern includePattern;
     private Pattern excludePattern;
@@ -56,6 +61,9 @@ public class DefaultTopicFilter implements TopicFilter {
     }
 
     private boolean excluded(String topic) {
+        if (Topic.isInternal(topic)) {
+            return true;
+        }
         return excludePattern != null && excludePattern.matcher(topic).matches();
     }
 
@@ -67,6 +75,11 @@ public class DefaultTopicFilter implements TopicFilter {
     static class TopicFilterConfig extends AbstractConfig {
 
         static final ConfigDef DEF = new ConfigDef()
+            .define(CLUSTER_ALIAS_CONFIG,
+                    Type.STRING,
+                    CLUSTER_ALIAS_DEFAULT,
+                    Importance.HIGH,
+                    CLUSTER_ALIAS_DOC)
             .define(TOPICS_INCLUDE_CONFIG,
                     Type.LIST,
                     TOPICS_INCLUDE_DEFAULT,
@@ -94,6 +107,10 @@ public class DefaultTopicFilter implements TopicFilter {
 
         Pattern excludePattern() {
             return MirrorUtils.compilePatternList(getList(TOPICS_EXCLUDE_CONFIG));
+        }
+
+        String clusterAlias() {
+            return getString(CLUSTER_ALIAS_CONFIG);
         }
     }
 }

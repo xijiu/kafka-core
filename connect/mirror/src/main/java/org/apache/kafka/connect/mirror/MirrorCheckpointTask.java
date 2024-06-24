@@ -185,7 +185,9 @@ public class MirrorCheckpointTask extends SourceTask {
             // short circuit if stopping
             return Collections.emptyMap();
         }
-        return sourceAdminClient.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get();
+        Map<TopicPartition, OffsetAndMetadata> resultMap = sourceAdminClient.listConsumerGroupOffsets(group).partitionsToOffsetAndMetadata().get();
+        log.info("for test ::: source cluster offset, group {}, tp and offset are {}", group, resultMap);
+        return resultMap;
     }
 
     Checkpoint checkpoint(String group, TopicPartition topicPartition,
@@ -292,7 +294,6 @@ public class MirrorCheckpointTask extends SourceTask {
                 if (!targetConsumerOffset.containsKey(topicPartition)) {
                     // if is a new topicPartition from upstream, just sync the offset to target
                     offsetToSync.put(topicPartition, convertedOffset);
-                    System.out.println("for test ::: shenmeqingkuang 111111");
                     continue;
                 }
 

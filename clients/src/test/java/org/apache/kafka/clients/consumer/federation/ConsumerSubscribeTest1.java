@@ -27,7 +27,7 @@ public class ConsumerSubscribeTest1 {
         this.topic = topic;
     }
     public static void main(String[] args) {
-        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092,127.0.0.1:9093", "topicB");
+        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "topicB");
         consumerSubscribeTest1.consume();
     }
 
@@ -52,7 +52,7 @@ public class ConsumerSubscribeTest1 {
                 System.out.printf("topic: %s, message body: %s \n", record.topic(), record.value());
             }
             kafkaConsumer.commitSync();
-            Common.sleepSecond(5);
+            Common.sleepSecond(3);
             System.out.println("current subscription topics are: " + kafkaConsumer.subscription());
         }
     }

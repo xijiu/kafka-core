@@ -1057,6 +1057,8 @@ class GroupCoordinator(val brokerId: Int,
       result
     })
 
+    info(s"MM2 real try commit offset, group is ${group.groupId} tp and offset are $validPartitionMap")
+
     groupManager.storeOffsets(
       group, memberId, validPartitionMap.toMap, responseCallback,
       RecordBatch.NO_PRODUCER_ID, RecordBatch.NO_PRODUCER_EPOCH, ignorePartitionMap.toMap)
