@@ -6,7 +6,7 @@
  * (the "License"); you may not use this file except in compliance with
  * the License.  You may obtain a copy of the License at
  *
- *    http://www.apache.org/licenses/LICENSE-2.0
+ * http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -84,7 +84,8 @@ object Kafka2 extends Logging {
     var newArgs = args
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
-      if (isDeveloperSean) {
+      if (ToolsUtils.isDeveloperSean) {
+        ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster2")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
       }
     }
