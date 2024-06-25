@@ -1095,6 +1095,7 @@ class Log(@volatile private var _dir: File,
         producerStateManager.takeSnapshot()
         logSegments.foreach(_.close())
       }
+      sourceAndTargetOffsetHandler.close()
     }
   }
 
@@ -1708,6 +1709,10 @@ class Log(@volatile private var _dir: File,
     val latestEpochOpt = leaderEpochCache.flatMap(_.latestEpoch).map(_.asInstanceOf[Integer])
     val epochOptional = Optional.ofNullable(latestEpochOpt.orNull)
     Some(new TimestampAndOffset(RecordBatch.NO_TIMESTAMP, targetOffset, epochOptional))
+  }
+
+  def getPureTargetOffsetBySourceOffset(sourceOffset: Long): Long = {
+    sourceAndTargetOffsetHandler.read(sourceOffset, logStartOffset)
   }
 
   /**

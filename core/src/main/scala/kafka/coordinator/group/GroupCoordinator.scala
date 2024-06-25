@@ -17,7 +17,7 @@
 package kafka.coordinator.group
 
 import kafka.common.OffsetAndMetadata
-import kafka.log.LogConfig
+import kafka.log.{LogConfig, LogManager}
 import kafka.message.ProducerCompressionCodec
 import kafka.mm2.{MM2OffsetMappingManager, MM2RebalanceManager}
 import kafka.rebalance.{FederationRebalanceHandler, RebalanceTools}
@@ -69,7 +69,8 @@ class GroupCoordinator(val brokerId: Int,
                        time: Time,
                        metrics: Metrics,
                        zkClient: KafkaZkClient = null,
-                       metadataCache: ZkMetadataCache = null) extends Logging {
+                       metadataCache: ZkMetadataCache = null,
+                       logManager: LogManager = null) extends Logging {
   import GroupCoordinator._
 
   type JoinCallback = JoinGroupResult => Unit
@@ -1015,6 +1016,26 @@ class GroupCoordinator(val brokerId: Int,
     }
   }
 
+  private def reFindTargetOffsetAndFillValidMap(offsetMetadata: immutable.Map[TopicPartition, OffsetAndMetadata],
+                                                validPartitionMap: mutable.Map[TopicPartition, OffsetAndMetadata]): Unit = {
+    if (offsetMetadata.isEmpty) {
+      return
+    }
+
+    offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) =>
+      val sourceOffset = offsetAndMetadata.offset
+      val targetOffset = logManager.getLog(topicPartition).get.getPureTargetOffsetBySourceOffset(sourceOffset)
+
+      validPartitionMap.put(topicPartition, OffsetAndMetadata(
+        offset = targetOffset,
+        leaderEpoch = offsetAndMetadata.leaderEpoch,
+        metadata = offsetAndMetadata.metadata,
+        commitTimestamp = offsetAndMetadata.commitTimestamp,
+        expireTimestamp = offsetAndMetadata.expireTimestamp
+      ))
+    }
+  }
+
   /**
    * mm2提交位点的时候，只会提交位点比当前存储位点大的记录
    */
@@ -1028,7 +1049,8 @@ class GroupCoordinator(val brokerId: Int,
     val offsetMap = group.allOffsets
     val validPartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
     val ignorePartitionMap = mutable.Map[TopicPartition, OffsetAndMetadata]()
-    offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) => validPartitionMap.put(topicPartition, offsetAndMetadata) }
+    // 需要重新寻找目标位点
+    reFindTargetOffsetAndFillValidMap(offsetMetadata, validPartitionMap)
     validPartitionMap.filterInPlace((tp, offsetMetadata) => {
       var result: Boolean = false
       // 如果是当前集群订阅的TP，那么不应该由对端集群来提交位点
@@ -1936,10 +1958,11 @@ object GroupCoordinator {
             time: Time,
             metrics: Metrics,
             zkClient: KafkaZkClient = null,
-            metadataCache: ZkMetadataCache = null): GroupCoordinator = {
+            metadataCache: ZkMetadataCache = null,
+            logManager: LogManager = null): GroupCoordinator = {
     val heartbeatPurgatory = DelayedOperationPurgatory[DelayedHeartbeat]("Heartbeat", config.brokerId)
     val rebalancePurgatory = DelayedOperationPurgatory[DelayedRebalance]("Rebalance", config.brokerId)
-    GroupCoordinator(config, replicaManager, heartbeatPurgatory, rebalancePurgatory, time, metrics, zkClient, metadataCache)
+    GroupCoordinator(config, replicaManager, heartbeatPurgatory, rebalancePurgatory, time, metrics, zkClient, metadataCache, logManager)
   }
 
   var singleGroupCoordinator: GroupCoordinator = null
@@ -1964,7 +1987,8 @@ object GroupCoordinator {
             time: Time,
             metrics: Metrics,
             zkClient: KafkaZkClient,
-            metadataCache: ZkMetadataCache): GroupCoordinator = {
+            metadataCache: ZkMetadataCache,
+            logManager: LogManager): GroupCoordinator = {
     val offsetConfig = this.offsetConfig(config)
     val groupConfig = GroupConfig(groupMinSessionTimeoutMs = config.groupMinSessionTimeoutMs,
       groupMaxSessionTimeoutMs = config.groupMaxSessionTimeoutMs,
@@ -1974,7 +1998,7 @@ object GroupCoordinator {
     val groupMetadataManager = new GroupMetadataManager(config.brokerId, config.interBrokerProtocolVersion,
       offsetConfig, replicaManager, time, metrics)
     new GroupCoordinator(config.brokerId, groupConfig, offsetConfig, groupMetadataManager, heartbeatPurgatory,
-      rebalancePurgatory, time, metrics, zkClient, metadataCache)
+      rebalancePurgatory, time, metrics, zkClient, metadataCache, logManager)
   }
 
   private def memberLeaveError(memberIdentity: MemberIdentity,

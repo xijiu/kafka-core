@@ -193,7 +193,9 @@ public class MirrorCheckpointTask extends SourceTask {
     Checkpoint checkpoint(String group, TopicPartition topicPartition,
             OffsetAndMetadata offsetAndMetadata) {
         long upstreamOffset = offsetAndMetadata.offset();
-        long downstreamOffset = offsetSyncStore.translateDownstream(topicPartition, upstreamOffset);
+        // 上下游位点一致，有后端broker来进行位点映射转换
+        long downstreamOffset = upstreamOffset;
+//        long downstreamOffset = offsetSyncStore.translateDownstream(topicPartition, upstreamOffset);
         return new Checkpoint(group, renameTopicPartition(topicPartition),
             upstreamOffset, downstreamOffset, offsetAndMetadata.metadata());
     }
@@ -299,14 +301,14 @@ public class MirrorCheckpointTask extends SourceTask {
 
                 // if translated offset from upstream is smaller than the current consumer offset
                 // in the target, skip updating the offset for that partition
-                long latestDownstreamOffset = targetConsumerOffset.get(topicPartition).offset();
-                if (latestDownstreamOffset >= convertedOffset.offset()) {
-                    log.trace("latestDownstreamOffset {} is larger than or equal to convertedUpstreamOffset {} for "
-                        + "TopicPartition {}", latestDownstreamOffset, convertedOffset.offset(), topicPartition);
-                    System.out.printf("for test ::: shenmeqingkuang  222222 latestDownstreamOffset %s,  convertedOffset.offset() %s topicPartition %s%n",
-                            latestDownstreamOffset, convertedOffset.offset(), topicPartition);
-                    continue;
-                }
+//                long latestDownstreamOffset = targetConsumerOffset.get(topicPartition).offset();
+//                if (latestDownstreamOffset >= convertedOffset.offset()) {
+//                    log.trace("latestDownstreamOffset {} is larger than or equal to convertedUpstreamOffset {} for "
+//                        + "TopicPartition {}", latestDownstreamOffset, convertedOffset.offset(), topicPartition);
+//                    System.out.printf("for test ::: shenmeqingkuang  222222 latestDownstreamOffset %s,  convertedOffset.offset() %s topicPartition %s%n",
+//                            latestDownstreamOffset, convertedOffset.offset(), topicPartition);
+//                    continue;
+//                }
                 offsetToSync.put(topicPartition, convertedOffset);
             }
 
