@@ -20,8 +20,8 @@ public class ConsumerSubscribeTest2 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest2 consumerSubscribeTest3 = new ConsumerSubscribeTest2("127.0.0.1:9093", "consumer-subscribe-topic");
-        consumerSubscribeTest3.consume();
+        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("127.0.0.1:9093", "single-partition-topic-2");
+        consumerSubscribeTest2.consume();
     }
 
 
@@ -47,7 +47,7 @@ public class ConsumerSubscribeTest2 {
             System.out.println(new Date() + ": consume msg number is: " + records.count());
             for (ConsumerRecord<String, String> record : records) {
                 String realPartition = getRealPartition(bootstrapConfig, record.partition());
-                System.out.printf("消费kafka2集群上的消息：topic: %s, partition: %s, offset: %d, message body: %s \n", record.topic(), realPartition, record.offset(), record.value());
+                System.out.printf("消费kafka2集群上的消息：message body: %s, topic: %s, partition: %s, offset: %d \n", record.value(), record.topic(), realPartition, record.offset());
             }
             kafkaConsumer.commitSync();
             Common.sleepSecond(4);
@@ -57,11 +57,11 @@ public class ConsumerSubscribeTest2 {
 
     private String getRealPartition(String cluster, int partition) {
         if (cluster.contains("9092")) {
-            String realPartition = partition % 2 == 0 ? "Local-partition-" + partition / 2 : "Remote-partition-" + (partition - 1) / 2;
+            String realPartition = partition % 2 == 0 ? "Local-partition-" + partition / 2 : "cluster2-partition-" + (partition - 1) / 2;
             return realPartition;
         }
         if (cluster.contains("9093")) {
-            String realPartition = partition % 2 == 1 ? "Local-partition-" + (partition - 1) / 2 : "Remote-partition-" + partition / 2;
+            String realPartition = partition % 2 == 1 ? "Local-partition-" + (partition - 1) / 2 : "cluster1-partition-" + partition / 2;
             return realPartition;
         }
         return "check real partition again";
@@ -77,7 +77,7 @@ public class ConsumerSubscribeTest2 {
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "10");
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "4096");
         props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-192.168.1.1-affinity");

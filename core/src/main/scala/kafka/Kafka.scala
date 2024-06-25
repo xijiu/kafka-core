@@ -5,8 +5,8 @@
  * The ASF licenses this file to You under the Apache License, Version 2.0
  * (the "License"); you may not use this file except in compliance with
  * the License.  You may obtain a copy of the License at
- * 
- *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -17,13 +17,13 @@
 
 package kafka
 
-import java.util.Properties
 import joptsimple.OptionParser
 import kafka.server.{KafkaConfig, KafkaRaftServer, KafkaServer, Server}
 import kafka.utils.Implicits._
 import kafka.utils.{CommandLineUtils, Exit, Logging, ToolsUtils}
-import org.apache.kafka.common.utils.{Java, LoggingSignalHandler, OperatingSystem, Time, Utils}
+import org.apache.kafka.common.utils._
 
+import java.util.Properties
 import scala.jdk.CollectionConverters._
 
 object Kafka extends Logging {
@@ -85,6 +85,7 @@ object Kafka extends Logging {
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
       if (ToolsUtils.isDeveloperSean) {
+        ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
       }
     }
@@ -103,6 +104,7 @@ object Kafka extends Logging {
         }
       }
       println(s"for test ::: serverProps are $serverProps")
+
       val server = buildServer(serverProps)
 
       try {
@@ -125,6 +127,7 @@ object Kafka extends Logging {
         }
       })
 
+      println("yooooooooo")
       try server.startup()
       catch {
         case _: Throwable =>
