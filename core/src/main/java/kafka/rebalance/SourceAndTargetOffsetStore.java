@@ -205,21 +205,17 @@ public class SourceAndTargetOffsetStore {
         return offsetHashMap;
     }
 
-    private static FileChannel createFileChannel(File tmpFile, boolean deleteExistFile) {
+    private static FileChannel createFileChannel(File tmpFile, boolean deleteExistFile) throws IOException {
         if (deleteExistFile) {
             if (tmpFile.exists()) {
                 tmpFile.delete();
+                boolean result = tmpFile.createNewFile();
+                if (!result) {
+                    throw new RuntimeException();
+                }
             }
         }
-        try {
-            boolean result = tmpFile.createNewFile();
-            if (!result) {
-                throw new RuntimeException();
-            }
-            return FileChannel.open(tmpFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
+        return FileChannel.open(tmpFile.toPath(), StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
     }
 
 }
