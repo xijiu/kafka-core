@@ -161,6 +161,7 @@ public class MirrorCheckpointTask extends SourceTask {
         try {
             long timestamp = System.currentTimeMillis();
             List<Checkpoint> checkpoints = checkpointsForGroup(group);
+            log.info("for test ::: sourceRecordsForGroup group {}, checkpoints {}", group, checkpoints);
             checkpointsPerConsumerGroup.put(group, checkpoints);
             return checkpoints.stream()
                 .map(x -> checkpointRecord(x, timestamp))
@@ -195,6 +196,9 @@ public class MirrorCheckpointTask extends SourceTask {
         long upstreamOffset = offsetAndMetadata.offset();
         // 上下游位点一致，有后端broker来进行位点映射转换
         long downstreamOffset = upstreamOffset;
+        if (targetClusterAlias.equals(replicationPolicy.topicSource(topicPartition.topic()))) {
+            downstreamOffset = offsetAndMetadata.sourceOffset();
+        }
 //        long downstreamOffset = offsetSyncStore.translateDownstream(topicPartition, upstreamOffset);
         return new Checkpoint(group, renameTopicPartition(topicPartition),
             upstreamOffset, downstreamOffset, offsetAndMetadata.metadata());

@@ -28,9 +28,9 @@ import com.yammer.metrics.core.Gauge
 import kafka.api.{ApiVersion, KAFKA_0_10_1_IV0, KAFKA_2_1_IV0, KAFKA_2_1_IV1, KAFKA_2_3_IV0}
 import kafka.common.OffsetAndMetadata
 import kafka.internals.generated.{GroupMetadataValue, OffsetCommitKey, OffsetCommitValue, GroupMetadataKey => GroupMetadataKeyData}
-import kafka.log.AppendOrigin
+import kafka.log.{AppendOrigin, LogManager}
 import kafka.metrics.KafkaMetricsGroup
-import kafka.server.{FetchLogEnd, ReplicaManager}
+import kafka.server.{FetchLogEnd, KafkaConfig, ReplicaManager}
 import kafka.utils.CoreUtils.inLock
 import kafka.utils.Implicits._
 import kafka.utils._
@@ -57,7 +57,8 @@ class GroupMetadataManager(brokerId: Int,
                            config: OffsetConfig,
                            val replicaManager: ReplicaManager,
                            time: Time,
-                           metrics: Metrics) extends Logging with KafkaMetricsGroup {
+                           metrics: Metrics,
+                           logManager: LogManager) extends Logging with KafkaMetricsGroup {
 
   private val compressionType: CompressionType = CompressionType.forId(config.offsetsTopicCompressionCodec.codec)
 
@@ -533,8 +534,15 @@ class GroupMetadataManager(brokerId: Int,
                   new PartitionData(OffsetFetchResponse.INVALID_OFFSET,
                     Optional.empty(), "", Errors.NONE)
                 case Some(offsetAndMetadata) =>
-                  new PartitionData(offsetAndMetadata.offset,
-                    offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE)
+                  // 如果是远端topic，需要将其对应的真实source offset也返回
+                  if (topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
+                    val sourceOffset = logManager.getLog(topicPartition).get.getPureSourceOffsetByTargetOffset(offsetAndMetadata.offset)
+                    new PartitionData(offsetAndMetadata.offset,
+                      offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE, sourceOffset)
+                  } else {
+                    new PartitionData(offsetAndMetadata.offset,
+                      offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE)
+                  }
               }
               topicPartition -> partitionData
             }

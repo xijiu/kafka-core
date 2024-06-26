@@ -27,7 +27,7 @@ public class ConsumerSubscribeTest2 {
         this.topic = topic;
     }
     public static void main(String[] args) {
-        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topicB");
+        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topicD");
         consumerSubscribeTest2.consume();
     }
 
@@ -67,8 +67,8 @@ public class ConsumerSubscribeTest2 {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "1");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "50");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "50");
         return props;
     }
 }

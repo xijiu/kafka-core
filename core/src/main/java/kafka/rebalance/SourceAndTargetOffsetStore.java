@@ -56,6 +56,7 @@ public class SourceAndTargetOffsetStore {
      *  删除无用位点
      */
     public static void clearUselessElements(TreeMap<Long, Long> offsetHashMap, long logStartOffset) {
+        System.out.println("for test ::: clearUselessElements origin offsetHashMap is " + offsetHashMap);
         List<Long> sourceOffsetList = new ArrayList<>(offsetHashMap.keySet());
         int totalSize = sourceOffsetList.size();
         if (totalSize <= 3) {
@@ -66,6 +67,8 @@ public class SourceAndTargetOffsetStore {
         deleteMiddleElements(sourceOffsetList, offsetHashMap);
         // 删除过期元素，过期元素是指小于logStartOffset的元素
         deleteExpireElements(offsetHashMap, logStartOffset);
+        System.out.println("for test ::: clearUselessElements after offsetHashMap is " + offsetHashMap);
+
     }
 
     /**
@@ -181,6 +184,7 @@ public class SourceAndTargetOffsetStore {
     private static TreeMap<Long, Long> readCurrentFile(File file) throws IOException {
         TreeMap<Long, Long> offsetHashMap = new TreeMap<>();
         try (FileChannel fileChannel = createFileChannel(file, false)) {
+            fileChannel.position(0);
             ByteBuffer byteBuffer = ByteBuffer.allocate(4096);
             boolean stop = false;
             while (!stop) {
@@ -191,6 +195,7 @@ public class SourceAndTargetOffsetStore {
                 if (readByteNum == -1) {
                     stop = true;
                 } else {
+                    byteBuffer.flip();
                     int remainingByteNum = byteBuffer.remaining();
                     if (remainingByteNum % 16 == 0) {
                         while (byteBuffer.remaining() > 0) {

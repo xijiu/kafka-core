@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ProducerTest2 {
     private final String bootstrapConfig;
     private final String topic;
-    private static final int partitions = 3;
+    private static final int partitions = 1;
 
     protected ProducerTest2(String bootstrapConfig, String topic) {
         this.bootstrapConfig = bootstrapConfig;
@@ -22,34 +22,33 @@ public class ProducerTest2 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest2 performanceTest = new ProducerTest2("127.0.0.1:9093", "consumer-subscribe-topic");
+        ProducerTest2 performanceTest = new ProducerTest2("127.0.0.1:9093", "topicD");
         performanceTest.produce();
     }
 
 
     public void produce() throws Exception {
         KafkaProducer<String, String> kafkaProducer = new KafkaProducer<>(getCommonProperties());
-        ByteBuffer byteBuffer = ByteBuffer.allocate(1048000);
-        String msg = new String(byteBuffer.array());
-
-
         AtomicInteger index = new AtomicInteger();
         Timer timer = new Timer();
         timer.scheduleAtFixedRate(new TimerTask() {
             @Override
             public void run() {
                 System.out.println("begin send");
-                int partition = index.get() % partitions;
-                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, partition, null, String.format("KAFKA2: test message to TOPIC: %s, PARTITION: %d", topic, partition)));
+                index.incrementAndGet();
+                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, "cluster2__" + index.get()), new Callback() {
+                    @Override
+                    public void onCompletion(RecordMetadata metadata, Exception exception) {
+                        System.out.println(new Date() + ":  send one msg " + index + " TOPIC: " + topic + "    PARTITION: 0");
+                    }
+                });
                 try {
-                    RecordMetadata recordMetadata = future.get();
-                    System.out.println(new Date() + ":  send one msg " + index + " TOPIC: " + topic + "    PARTITION: " + recordMetadata.partition());
-                    index.incrementAndGet();
+                    future.get();
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 1);
+        }, 0, 100);
     }
 
     private Properties getCommonProperties() {
@@ -58,7 +57,7 @@ public class ProducerTest2 {
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
-        props.put(ProducerConfig.LINGER_MS_CONFIG, "1000");
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "1");
         props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
 //        ConsumerPerformanceTest.addSASL(props);
         return props;

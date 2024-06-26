@@ -37,6 +37,7 @@ public class OffsetAndMetadata implements Serializable {
     // I.e., older serializations of this class which do not have this field will automatically
     // initialize its value to null.
     private final Integer leaderEpoch;
+    private final long sourceOffset;
 
     /**
      * Construct a new OffsetAndMetadata object for committing through {@link KafkaConsumer}.
@@ -46,6 +47,10 @@ public class OffsetAndMetadata implements Serializable {
      * @param metadata Non-null metadata
      */
     public OffsetAndMetadata(long offset, Optional<Integer> leaderEpoch, String metadata) {
+        this(offset, leaderEpoch, metadata, -1L);
+    }
+
+    public OffsetAndMetadata(long offset, Optional<Integer> leaderEpoch, String metadata, long sourceOffset) {
         if (offset < 0)
             throw new IllegalArgumentException("Invalid negative offset");
 
@@ -58,6 +63,7 @@ public class OffsetAndMetadata implements Serializable {
             this.metadata = OffsetFetchResponse.NO_METADATA;
         else
             this.metadata = metadata;
+        this.sourceOffset = sourceOffset;
     }
 
     /**
@@ -86,6 +92,9 @@ public class OffsetAndMetadata implements Serializable {
         return metadata;
     }
 
+    public long sourceOffset() {
+        return sourceOffset;
+    }
     /**
      * Get the leader epoch of the previously consumed record (if one is known). Log truncation is detected
      * if there exists a leader epoch which is larger than this epoch and begins at an offset earlier than
@@ -120,6 +129,7 @@ public class OffsetAndMetadata implements Serializable {
                 "offset=" + offset +
                 ", leaderEpoch=" + leaderEpoch +
                 ", metadata='" + metadata + '\'' +
+                ", sourceOffset='" + sourceOffset + '\'' +
                 '}';
     }
 

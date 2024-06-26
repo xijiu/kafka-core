@@ -18,7 +18,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092,127.0.0.1:9093", "topicA");
+        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092", "topicD");
         performanceTest.produce();
     }
 
@@ -31,7 +31,7 @@ public class ProducerTest1 {
             public void run() {
                 System.out.println("begin send");
                 index.incrementAndGet();
-                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, null, String.valueOf(index.get())), new Callback() {
+                Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, "cluster1__" + index.get()), new Callback() {
                     @Override
                     public void onCompletion(RecordMetadata metadata, Exception exception) {
                         System.out.println(new Date() + ":  send one msg " + index + " TOPIC: " + topic + "    PARTITION: 0");
@@ -43,7 +43,7 @@ public class ProducerTest1 {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 3000);
+        }, 0, 100);
     }
 
     private Properties getCommonProperties() {

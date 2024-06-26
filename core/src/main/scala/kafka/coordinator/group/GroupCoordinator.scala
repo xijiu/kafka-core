@@ -1024,7 +1024,15 @@ class GroupCoordinator(val brokerId: Int,
 
     offsetMetadata.foreach { case (topicPartition, offsetAndMetadata) =>
       val sourceOffset = offsetAndMetadata.offset
-      val targetOffset = logManager.getLog(topicPartition).get.getPureTargetOffsetBySourceOffset(sourceOffset)
+      var targetOffset: Long = 0
+      if (topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
+        targetOffset = logManager.getLog(topicPartition).get.getPureTargetOffsetBySourceOffset(sourceOffset)
+      } else {
+        // 其实这个时候，MM2传递过来的，就已经是转换完毕的offset了
+        targetOffset = sourceOffset
+      }
+
+      logger.info(s"for test ::: ccccccc topicPartition $topicPartition, sourceOffset $sourceOffset, targetOffset $targetOffset")
 
       validPartitionMap.put(topicPartition, OffsetAndMetadata(
         offset = targetOffset,
@@ -1061,7 +1069,7 @@ class GroupCoordinator(val brokerId: Int,
       } else {
         if (!offsetMap.contains(tp)) {
           info(s"ignore offset commit, can not find tp, " +
-            s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
+            s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}, allOffsetMap $offsetMap")
           result = false
         } else {
           val localOffset = offsetMap(tp).offset
@@ -1079,7 +1087,9 @@ class GroupCoordinator(val brokerId: Int,
       result
     })
 
-    info(s"MM2 real try commit offset, group is ${group.groupId} tp and offset are $validPartitionMap")
+    if (validPartitionMap.nonEmpty) {
+      info(s"MM2 real try commit offset, group is ${group.groupId} tp and offset are $validPartitionMap")
+    }
 
     groupManager.storeOffsets(
       group, memberId, validPartitionMap.toMap, responseCallback,
@@ -1996,7 +2006,7 @@ object GroupCoordinator {
       groupInitialRebalanceDelayMs = config.groupInitialRebalanceDelay)
 
     val groupMetadataManager = new GroupMetadataManager(config.brokerId, config.interBrokerProtocolVersion,
-      offsetConfig, replicaManager, time, metrics)
+      offsetConfig, replicaManager, time, metrics, logManager)
     new GroupCoordinator(config.brokerId, groupConfig, offsetConfig, groupMetadataManager, heartbeatPurgatory,
       rebalancePurgatory, time, metrics, zkClient, metadataCache, logManager)
   }

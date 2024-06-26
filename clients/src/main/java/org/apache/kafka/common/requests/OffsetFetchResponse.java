@@ -23,6 +23,8 @@ import org.apache.kafka.common.message.OffsetFetchResponseData.OffsetFetchRespon
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.ByteBufferAccessor;
 import org.apache.kafka.common.protocol.Errors;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
+import org.apache.kafka.common.utils.ByteUtils;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -71,15 +73,26 @@ public class OffsetFetchResponse extends AbstractResponse {
         public final String metadata;
         public final Errors error;
         public final Optional<Integer> leaderEpoch;
+        /** 注： 源topic的offset，只有查询带前缀的topic时，此项才有值，否则默认为-1 */
+        public final long sourceOffset;
 
         public PartitionData(long offset,
                              Optional<Integer> leaderEpoch,
                              String metadata,
                              Errors error) {
+            this(offset, leaderEpoch, metadata, error, -1);
+        }
+
+        public PartitionData(long offset,
+                             Optional<Integer> leaderEpoch,
+                             String metadata,
+                             Errors error,
+                             long sourceOffset) {
             this.offset = offset;
             this.leaderEpoch = leaderEpoch;
             this.metadata = metadata;
             this.error = error;
+            this.sourceOffset = sourceOffset;
         }
 
         public boolean hasError() {
@@ -136,14 +149,21 @@ public class OffsetFetchResponse extends AbstractResponse {
             OffsetFetchResponseTopic topic = offsetFetchResponseTopicMap.getOrDefault(
                 topicName, new OffsetFetchResponseTopic().setName(topicName));
             PartitionData partitionData = entry.getValue();
-            topic.partitions().add(new OffsetFetchResponsePartition()
-                                       .setPartitionIndex(entry.getKey().partition())
-                                       .setErrorCode(partitionData.error.code())
-                                       .setCommittedOffset(partitionData.offset)
-                                       .setCommittedLeaderEpoch(
-                                           partitionData.leaderEpoch.orElse(NO_PARTITION_LEADER_EPOCH))
-                                       .setMetadata(partitionData.metadata)
-            );
+            OffsetFetchResponsePartition offsetFetchResponsePartition = new OffsetFetchResponsePartition()
+                    .setPartitionIndex(entry.getKey().partition())
+                    .setErrorCode(partitionData.error.code())
+                    .setCommittedOffset(partitionData.offset)
+                    .setCommittedLeaderEpoch(
+                            partitionData.leaderEpoch.orElse(NO_PARTITION_LEADER_EPOCH))
+                    .setMetadata(partitionData.metadata);
+            // 说明当前是federation模式，需要在协议中传输source offset
+            if (partitionData.sourceOffset != -1) {
+                RawTaggedField rawTaggedField = new RawTaggedField(1, ByteUtils.longToBytes(partitionData.sourceOffset));
+                offsetFetchResponsePartition.unknownTaggedFields().add(rawTaggedField);
+                System.out.println("for test ::: add source offset : " + partitionData.sourceOffset + ", topicName " + topicName);
+            }
+
+            topic.partitions().add(offsetFetchResponsePartition);
             offsetFetchResponseTopicMap.put(topicName, topic);
         }
 
@@ -203,11 +223,22 @@ public class OffsetFetchResponse extends AbstractResponse {
         Map<TopicPartition, PartitionData> responseData = new HashMap<>();
         for (OffsetFetchResponseTopic topic : data.topics()) {
             for (OffsetFetchResponsePartition partition : topic.partitions()) {
+                long sourceOffset = -1L;
+                List<RawTaggedField> rawTaggedFields = partition.unknownTaggedFields();
+                if (!rawTaggedFields.isEmpty()) {
+                    for (RawTaggedField rawTaggedField : rawTaggedFields) {
+                        if (rawTaggedField.tag() == 1) {
+                            sourceOffset = ByteUtils.bytesToLong(rawTaggedField.data());
+                            break;
+                        }
+                    }
+                }
                 responseData.put(new TopicPartition(topic.name(), partition.partitionIndex()),
                                  new PartitionData(partition.committedOffset(),
                                                    RequestUtils.getLeaderEpoch(partition.committedLeaderEpoch()),
                                                    partition.metadata(),
-                                                   Errors.forCode(partition.errorCode()))
+                                                   Errors.forCode(partition.errorCode()),
+                                                   sourceOffset)
                 );
             }
         }

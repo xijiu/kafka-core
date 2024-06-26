@@ -1346,7 +1346,9 @@ class Log(@volatile private var _dir: File,
                 HeartBeatManager.updateRemoteLastHeartBeatTime(validRecords)
               }
 
-              sourceAndTargetOffsetHandler.write(validRecords, appendInfo.lastOffset, logStartOffset)
+              if (isRemoteTopic(topicPartition.topic())) {
+                sourceAndTargetOffsetHandler.write(validRecords, appendInfo.lastOffset, logStartOffset)
+              }
 
               // Increment the log end offset. We do this immediately after the append because a
               // write to the transaction index below may fail and we want to ensure that the offsets
@@ -1713,6 +1715,10 @@ class Log(@volatile private var _dir: File,
 
   def getPureTargetOffsetBySourceOffset(sourceOffset: Long): Long = {
     sourceAndTargetOffsetHandler.read(sourceOffset, logStartOffset)
+  }
+
+  def getPureSourceOffsetByTargetOffset(targetOffset: Long): Long = {
+    sourceAndTargetOffsetHandler.readSourceOffsetFromTarget(targetOffset)
   }
 
   /**

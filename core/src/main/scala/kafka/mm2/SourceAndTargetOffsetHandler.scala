@@ -20,7 +20,7 @@ import kafka.rebalance.SourceAndTargetOffsetStore
 import kafka.utils.CoreUtils.inWriteLock
 import kafka.utils.Logging
 import org.apache.kafka.common.errors.KafkaStorageException
-import org.apache.kafka.common.record.{MM2, MemoryRecords, MutableRecordBatch, Record}
+import org.apache.kafka.common.record.{MM2, MemoryRecords, Record}
 import org.apache.kafka.common.utils.ByteUtils
 
 import java.io._
@@ -41,7 +41,8 @@ object SourceAndTargetOffsetHandler {
 class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Logging {
 
   private val lock = new ReentrantReadWriteLock()
-  private var offsetMap = TreeMap.empty[Long, Long]
+  private var sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
+  private var targetToSourceOffsetMap = TreeMap.empty[Long, Long]
 
   private var lastStoreTargetOffset: Long = -1L
   private var lastStoreTimeStamp: Long = -1L
@@ -49,10 +50,11 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   private var fileChannel: FileChannel = null
 
   // 类初始化的时候，就要将文件内容加载进来
-  init(file)
+  init()
 
   def close(): Unit = {
-    offsetMap = TreeMap.empty[Long, Long]
+    sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
+    targetToSourceOffsetMap = TreeMap.empty[Long, Long]
     lastStoreTargetOffset = -1L
     lastStoreTimeStamp = -1L
     lastGlobalStoreTimeStamp = -1L
@@ -61,10 +63,19 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
     }
   }
 
-  private def init(file: File): Unit = {
+  private def init(): Unit = {
     inWriteLock(lock) {
       reloadOffsetMap()
-      fileChannel = FileChannel.open(file.toPath, StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE)
+      reloadFileChannel()
+    }
+  }
+
+  private def reloadFileChannel(): Unit = {
+    inWriteLock(lock) {
+      if (fileChannel != null) {
+        fileChannel.close()
+      }
+      fileChannel = FileChannel.open(file.toPath, StandardOpenOption.WRITE, StandardOpenOption.APPEND)
     }
   }
 
@@ -75,14 +86,18 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
       }
       val dis = new DataInputStream(new FileInputStream(file))
 
-      if (offsetMap.nonEmpty) {
-        offsetMap = TreeMap.empty[Long, Long]
+      if (sourceToTargetOffsetMap.nonEmpty) {
+        sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
+      }
+      if (targetToSourceOffsetMap.nonEmpty) {
+        targetToSourceOffsetMap = TreeMap.empty[Long, Long]
       }
       // 每次读取8个字节（一个long类型的大小），直到到达文件末尾
       while (dis.available() >= 16) {
         val sourceOffset = dis.readLong()
         val targetOffset = dis.readLong()
-        offsetMap += (sourceOffset -> targetOffset)
+        sourceToTargetOffsetMap += (sourceOffset -> targetOffset)
+        targetToSourceOffsetMap += (targetOffset -> sourceOffset)
       }
       // 关闭数据流
       dis.close()
@@ -91,30 +106,17 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   private def calculateSourceOffset(records: MemoryRecords): Long = {
-    var lastBatch: MutableRecordBatch = null
-    records.batches().forEach(batchTmp => {
-      lastBatch = batchTmp
+    var lastRecord: Record = null
+    records.records().forEach(record => { lastRecord = record })
+
+    val headers = lastRecord.headers()
+    headers.foreach(header => {
+      if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
+        return ByteUtils.bytesToLong(header.value())
+      }
     })
 
-    var lastRecord: Record = null
-    if (lastBatch != null) {
-      lastBatch.forEach(record => {
-        lastRecord = record
-      })
-    }
-
-    if (lastRecord != null) {
-      lastRecord.offset()
-
-      val headers = lastRecord.headers()
-      headers.foreach(header => {
-        if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
-          return ByteUtils.bytesToLong(header.value())
-        }
-      })
-    }
-
-    -1
+    -1L
   }
 
   def write(records: MemoryRecords, targetOffset: Long, logStartOffset: Long): Unit = {
@@ -126,27 +128,35 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
     }
 
     val now = System.currentTimeMillis()
-    if (now - lastStoreTimeStamp > 30 * 1000) {
+    if (now - lastStoreTimeStamp > 10 * 1000) {
       inWriteLock(lock) {
         if (targetOffset > lastStoreTargetOffset) {
           val sourceOffset = calculateSourceOffset(records)
           lastStoreTimeStamp = now
           // 维护内存中的数据结构
           storeToMemoryOffsetMap(sourceOffset, targetOffset)
-          fileChannel.write(ByteBuffer.allocate(8).putLong(sourceOffset))
-          fileChannel.write(ByteBuffer.allocate(8).putLong(targetOffset))
+
+          val byteBuffer = ByteBuffer.allocate(16)
+          byteBuffer.putLong(sourceOffset)
+          byteBuffer.putLong(targetOffset)
+          byteBuffer.flip()
+          while (byteBuffer.hasRemaining) {
+            fileChannel.write(byteBuffer)
+          }
+
           lastStoreTargetOffset = targetOffset
         }
       }
     }
+
     maybeGlobalStore(now, logStartOffset)
   }
 
   private def storeToMemoryOffsetMap(sourceOffset: Long, targetOffset: Long): Unit = {
     var maxSourceOffset = -1L
     var maxTargetOffset = -1L
-    if (offsetMap.nonEmpty) {
-      val lastElement: (Long, Long) = offsetMap.last
+    if (sourceToTargetOffsetMap.nonEmpty) {
+      val lastElement: (Long, Long) = sourceToTargetOffsetMap.last
       maxSourceOffset = lastElement._1
       maxTargetOffset = lastElement._2
       if (maxSourceOffset >= sourceOffset) {
@@ -154,18 +164,20 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
       }
     }
 
-    offsetMap += (sourceOffset -> targetOffset)
-    if (offsetMap.size <= 3) {
+    sourceToTargetOffsetMap += (sourceOffset -> targetOffset)
+    targetToSourceOffsetMap += (targetOffset -> sourceOffset)
+    if (sourceToTargetOffsetMap.size <= 3) {
       return
     }
 
-    val option = offsetMap.maxBefore(maxSourceOffset)
+    val option = sourceToTargetOffsetMap.maxBefore(maxSourceOffset)
     if (option.isDefined) {
       val maxSourceOffset2 = option.get._1
       val maxTargetOffset2 = option.get._2
       if ((sourceOffset - maxSourceOffset == targetOffset - maxTargetOffset)
         && (maxSourceOffset - maxSourceOffset2 == maxTargetOffset - maxTargetOffset2)) {
-        offsetMap -= maxSourceOffset
+        sourceToTargetOffsetMap -= maxSourceOffset
+        targetToSourceOffsetMap -= maxTargetOffset
       }
     }
   }
@@ -178,6 +190,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
           val begin = System.currentTimeMillis()
           // 替换全局存储的KV文件
           SourceAndTargetOffsetStore.executeGlobalStore(logStartOffset, dirFile)
+          // 重新加载FileChannel
+          reloadFileChannel()
           // 重新加载内存文件
           reloadOffsetMap()
           lastGlobalStoreTimeStamp = now
@@ -192,13 +206,14 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   def read(sourceOffset: Long, logStartOffset: Long): Long = {
-    val targetOffsetOption = offsetMap.get(sourceOffset)
+    val targetOffsetOption = sourceToTargetOffsetMap.get(sourceOffset)
     if (targetOffsetOption.isDefined) {
       // 这种情况是直接找到了目标值
       return targetOffsetOption.get
     }
 
-    val targetOffsetSmall = offsetMap.maxBefore(sourceOffset)
+
+    val targetOffsetSmall = sourceToTargetOffsetMap.maxBefore(sourceOffset)
     if (targetOffsetSmall.isDefined) {
       val smallSourceOffset = targetOffsetSmall.get._1
       val smallTargetOffset = targetOffsetSmall.get._2
@@ -207,6 +222,26 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
     } else {
       logger.info(s"can't find target offset, sourceOffset $sourceOffset, so return logStartOffset $logStartOffset")
       logStartOffset
+    }
+  }
+
+  def readSourceOffsetFromTarget(targetOffset: Long): Long = {
+    val sourceOffsetOption = targetToSourceOffsetMap.get(targetOffset)
+    if (sourceOffsetOption.isDefined) {
+      // 这种情况是直接找到了目标值
+      return sourceOffsetOption.get
+    }
+
+
+    val sourceOffsetSmall = targetToSourceOffsetMap.maxBefore(targetOffset)
+    if (sourceOffsetSmall.isDefined) {
+      val smallTargetOffset = sourceOffsetSmall.get._1
+      val smallSourceOffset = sourceOffsetSmall.get._2
+      val diff = targetOffset - smallTargetOffset
+      smallSourceOffset + diff
+    } else {
+      logger.info(s"can't find target offset, targetOffset $targetOffset, so return 0")
+      0L
     }
   }
 }
