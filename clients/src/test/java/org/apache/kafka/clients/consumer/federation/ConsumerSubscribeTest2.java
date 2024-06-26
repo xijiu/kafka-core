@@ -27,7 +27,7 @@ public class ConsumerSubscribeTest2 {
         this.topic = topic;
     }
     public static void main(String[] args) {
-        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topicD");
+        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("127.0.0.1:9093", "topicF");
         consumerSubscribeTest2.consume();
     }
 

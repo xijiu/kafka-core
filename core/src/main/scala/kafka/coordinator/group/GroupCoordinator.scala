@@ -1068,9 +1068,9 @@ class GroupCoordinator(val brokerId: Int,
         result = false
       } else {
         if (!offsetMap.contains(tp)) {
-          info(s"ignore offset commit, can not find tp, " +
+          info(s"can not find tp, but force commit offset, " +
             s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}, allOffsetMap $offsetMap")
-          result = false
+          result = true
         } else {
           val localOffset = offsetMap(tp).offset
           result = offsetMetadata.offset > localOffset

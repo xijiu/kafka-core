@@ -18,7 +18,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092", "topicD");
+        ProducerTest1 performanceTest = new ProducerTest1("127.0.0.1:9092", "topicF");
         performanceTest.produce();
     }
 
@@ -43,7 +43,7 @@ public class ProducerTest1 {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 100);
+        }, 0, 1000);
     }
 
     private Properties getCommonProperties() {
