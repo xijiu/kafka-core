@@ -1325,6 +1325,7 @@ class Log(@volatile private var _dir: File,
 
           maybeDuplicate match {
             case Some(duplicate) =>
+              info(s"${topicPartition.topic()} duplicate duplicate duplicate duplicate duplicate !!!!!!")
               appendInfo.firstOffset = Some(LogOffsetMetadata(duplicate.firstOffset))
               appendInfo.lastOffset = duplicate.lastOffset
               appendInfo.logAppendTime = duplicate.timestamp
