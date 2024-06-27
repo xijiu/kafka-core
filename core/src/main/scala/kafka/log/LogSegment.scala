@@ -29,7 +29,7 @@ import org.apache.kafka.common.InvalidRecordException
 import org.apache.kafka.common.errors.CorruptRecordException
 import org.apache.kafka.common.record.FileRecords.{LogOffsetPosition, TimestampAndOffset}
 import org.apache.kafka.common.record._
-import org.apache.kafka.common.utils.{BufferSupplier, Time}
+import org.apache.kafka.common.utils.{BufferSupplier, ByteUtils, Time}
 
 import java.nio.ByteBuffer
 import scala.jdk.CollectionConverters._
@@ -522,6 +522,36 @@ class LogSegment private[log] (val log: FileRecords,
       fetchData.records.batches.asScala.lastOption
         .map(_.nextOffset)
         .getOrElse(baseOffset)
+  }
+
+  /**
+   * 在broker刚启动时调用，获取当前partition的最大source offset
+   * @return  最大source offset，如果是本地topic，那么返回-1
+   */
+  @threadsafe
+  def readNextSourceOffset: Long = {
+    val fetchData = read(offsetIndex.lastOffset, log.sizeInBytes)
+    if (fetchData == null)
+      -1L
+    else {
+      val recordBatchOption = fetchData.records.batches.asScala.lastOption
+      if (recordBatchOption.isDefined) {
+        val recordBatch = recordBatchOption.get
+
+        val lastRecord = recordBatch.asScala.last
+        if (lastRecord != null) {
+          val headers = lastRecord.headers()
+          if (headers != null && headers.nonEmpty) {
+            for (header <- headers) {
+              if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
+                return ByteUtils.bytesToLong(header.value())
+              }
+            }
+          }
+        }
+      }
+      -1L
+    }
   }
 
   /**

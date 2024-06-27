@@ -291,6 +291,8 @@ class Log(@volatile private var _dir: File,
 
   @volatile private var nextOffsetMetadata: LogOffsetMetadata = _
 
+  @volatile private var maxSourceOffset: Long = -1L
+
   // Log dir failure is handled asynchronously we need to prevent threads
   // from reading inconsistent state caused by a failure in another thread
   @volatile private var logDirOffline = false
@@ -335,10 +337,12 @@ class Log(@volatile private var _dir: File,
     initializePartitionMetadata()
     initializeSourceAndTargetOffsetData()
 
-    val nextOffset = loadSegments()
+    val (nextOffset, sourceOffset) = loadSegments()
 
     /* Calculate the offset of the next message */
     nextOffsetMetadata = LogOffsetMetadata(nextOffset, activeSegment.baseOffset, activeSegment.size)
+
+    maxSourceOffset = sourceOffset
 
     leaderEpochCache.foreach(_.truncateFromEnd(nextOffsetMetadata.messageOffset))
 
@@ -811,7 +815,7 @@ class Log(@volatile private var _dir: File,
    * @throws LogSegmentOffsetOverflowException if we encounter a .swap file with messages that overflow index offset; or when
    *                                           we find an unexpected number of .log files with overflow
    */
-  private def loadSegments(): Long = {
+  private def loadSegments(): (Long, Long) = {
     // first do a pass through the files in the log directory and remove any temporary files
     // and find any interrupted swap operations
     val swapFiles = removeTempFilesAndCollectSwapFiles()
@@ -834,13 +838,14 @@ class Log(@volatile private var _dir: File,
     completeSwapOperations(swapFiles)
 
     if (!dir.getAbsolutePath.endsWith(Log.DeleteDirSuffix)) {
-      val nextOffset = retryOnOffsetOverflow {
+      val (nextOffset, sourceOffset) = retryOnOffsetOverflow {
         recoverLog()
       }
 
       // reset the index size of the currently active log segment to allow more entries
       activeSegment.resizeIndexes(config.maxIndexSize)
-      nextOffset
+      info(s"init load log file, the max source offset is $sourceOffset")
+      (nextOffset, sourceOffset)
     } else {
       if (logSegments.isEmpty) {
         addSegment(LogSegment.open(dir = dir,
@@ -849,7 +854,8 @@ class Log(@volatile private var _dir: File,
           time = time,
           initFileSize = this.initFileSize))
       }
-      0
+      info(s"init load log file, but the log mark deleted, so return -1 ")
+      (0L, -1L)
     }
   }
 
@@ -885,7 +891,7 @@ class Log(@volatile private var _dir: File,
    * logs are loaded.
    * @throws LogSegmentOffsetOverflowException if we encountered a legacy segment with offset overflow
    */
-  private[log] def recoverLog(): Long = {
+  private[log] def recoverLog(): (Long, Long) = {
     /** return the log end offset if valid */
     def deleteSegmentsIfLogStartGreaterThanLogEnd(): Option[Long] = {
       if (logSegments.nonEmpty) {
@@ -950,14 +956,15 @@ class Log(@volatile private var _dir: File,
     // the recovery point in flush(Long). If we advanced the recovery point here, we could skip recovery for
     // unflushed segments if the broker crashed after we checkpoint the recovery point and before we flush the
     // segment.
+    val sourceOffset = activeSegment.readNextSourceOffset
     (hadCleanShutdown, logEndOffsetOption) match {
       case (true, Some(logEndOffset)) =>
         recoveryPoint = logEndOffset
-        logEndOffset
+        (logEndOffset, sourceOffset)
       case _ =>
         val logEndOffset = logEndOffsetOption.getOrElse(activeSegment.readNextOffset)
         recoveryPoint = Math.min(recoveryPoint, logEndOffset)
-        logEndOffset
+        (logEndOffset, sourceOffset)
     }
   }
 
@@ -1348,6 +1355,7 @@ class Log(@volatile private var _dir: File,
 
               if (isRemoteTopic(topicPartition.topic())) {
                 sourceAndTargetOffsetHandler.write(validRecords, appendInfo.lastOffset, logStartOffset)
+                maxSourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(validRecords)
               }
 
               // Increment the log end offset. We do this immediately after the append because a
@@ -1505,7 +1513,25 @@ class Log(@volatile private var _dir: File,
 
       relativePositionInSegment += batch.sizeInBytes
     }
+
+    // 根据SourceOffset去重
+    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic()) && origin == AppendOrigin.Client) {
+      if (isSourceOffsetDuplicate(records)) {
+        val lastBatch = records.batches().asScala.last
+
+        val lastOffset = lastBatch.lastOffset()
+        val offsetDelta = lastBatch.lastOffset() - lastBatch.baseOffset()
+        val duplicate = new BatchMetadata(0, lastOffset, offsetDelta.toInt, lastBatch.maxTimestamp())
+        return (updatedProducers, completedTxns.toList, Some(duplicate))
+      }
+    }
+
     (updatedProducers, completedTxns.toList, None)
+  }
+
+  private def isSourceOffsetDuplicate(records: MemoryRecords): Boolean = {
+    val currentMaxSourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(records)
+    maxSourceOffset >= currentMaxSourceOffset
   }
 
   /**

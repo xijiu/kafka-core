@@ -36,6 +36,20 @@ import scala.collection.immutable.TreeMap
 
 object SourceAndTargetOffsetHandler {
   def newFile(dir: File): File = new File(dir, SourceAndTargetOffsetStore.sourceTargetOffsetMappingFilename)
+
+  def calculateSourceOffset(records: MemoryRecords): Long = {
+    var lastRecord: Record = null
+    records.records().forEach(record => { lastRecord = record })
+
+    val headers = lastRecord.headers()
+    headers.foreach(header => {
+      if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
+        return ByteUtils.bytesToLong(header.value())
+      }
+    })
+
+    -1L
+  }
 }
 
 /**
@@ -140,18 +154,18 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
 
   }
 
-  private def calculateSourceOffset(records: MemoryRecords): Long = {
-    var lastRecord: Record = null
-    records.records().forEach(record => { lastRecord = record })
+  /**
+   * 是否为有效的source、target位点
+   */
+  private def isValidSourceAndTargetOffset(sourceOffset: Long, targetOffset: Long): Boolean = {
+    if (sourceToTargetOffsetMap.isEmpty || targetToSourceOffsetMap.isEmpty) {
+      return true
+    }
+    if (sourceToTargetOffsetMap.lastKey >= sourceOffset || targetToSourceOffsetMap.lastKey >= targetOffset) {
+      return false
+    }
 
-    val headers = lastRecord.headers()
-    headers.foreach(header => {
-      if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
-        return ByteUtils.bytesToLong(header.value())
-      }
-    })
-
-    -1L
+    true
   }
 
   def write(records: MemoryRecords, targetOffset: Long, logStartOffset: Long): Unit = {
@@ -168,8 +182,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
     val now = System.currentTimeMillis()
     if (now - lastStoreTimeStamp > 10 * 1000) {
       inWriteLock(lock) {
-        if (targetOffset > lastStoreTargetOffset) {
-          val sourceOffset = calculateSourceOffset(records)
+        val sourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(records)
+        if (isValidSourceAndTargetOffset(sourceOffset, targetOffset)) {
           lastStoreTimeStamp = now
           // 维护内存中的数据结构
           storeToMemoryOffsetMap(sourceOffset, targetOffset)
