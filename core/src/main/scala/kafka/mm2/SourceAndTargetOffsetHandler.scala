@@ -16,10 +16,13 @@
  */
 package kafka.mm2
 
+import kafka.log.Log
 import kafka.rebalance.SourceAndTargetOffsetStore
 import kafka.utils.CoreUtils.inWriteLock
 import kafka.utils.Logging
+import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.errors.KafkaStorageException
+import org.apache.kafka.common.internals.Topic
 import org.apache.kafka.common.record.{MM2, MemoryRecords, Record}
 import org.apache.kafka.common.utils.ByteUtils
 
@@ -38,7 +41,8 @@ object SourceAndTargetOffsetHandler {
 /**
  *
  */
-class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Logging {
+class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
+                                   val topicPartition: TopicPartition) extends Logging {
 
   private val lock = new ReentrantReadWriteLock()
   private var sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
@@ -64,13 +68,41 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   private def init(): Unit = {
+    if (!validTopic()) {
+      return
+    }
     inWriteLock(lock) {
       reloadOffsetMap()
       reloadFileChannel()
     }
   }
 
+  /**
+   * 是否为有效topic，当前只生成业务topic的映射关系，kafka内部topic、非remote的topic，均不生成
+   */
+  private def validTopic(): Boolean = {
+    val topic = topicPartition.topic()
+    if (Topic.isInternal(topic)
+      || !Log.isRemoteTopic(topic)
+      || isMM2InternalRemoteTopic(topic)) {
+      return false
+    }
+    true
+  }
+
+  private def isMM2InternalRemoteTopic(topic: String): Boolean = {
+    if (Log.isRemoteTopic(topic)) {
+      if (topic.contains("heartbeats") || topic.contains("checkpoints.internal")) {
+        return true
+      }
+    }
+    false
+  }
+
   private def reloadFileChannel(): Unit = {
+    if (!validTopic()) {
+      return
+    }
     inWriteLock(lock) {
       if (fileChannel != null) {
         fileChannel.close()
@@ -80,6 +112,9 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   private def reloadOffsetMap(): Unit = {
+    if (!validTopic()) {
+      return
+    }
     inWriteLock(lock) {
       if (!file.exists()) {
         file.createNewFile()
@@ -120,6 +155,9 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   def write(records: MemoryRecords, targetOffset: Long, logStartOffset: Long): Unit = {
+    if (!validTopic()) {
+      return
+    }
     if (lock.isWriteLocked) {
       return
     }
@@ -167,6 +205,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
     sourceToTargetOffsetMap += (sourceOffset -> targetOffset)
     targetToSourceOffsetMap += (targetOffset -> sourceOffset)
     if (sourceToTargetOffsetMap.size <= 3) {
+      info(s"for test ::: sourceToTargetOffsetMap topicPartition ${topicPartition} content $sourceToTargetOffsetMap")
+      info(s"for test ::: targetToSourceOffsetMap topicPartition ${topicPartition} content $targetToSourceOffsetMap")
       return
     }
 
@@ -180,11 +220,15 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
         targetToSourceOffsetMap -= maxTargetOffset
       }
     }
+
+    info(s"for test ::: sourceToTargetOffsetMap topicPartition ${topicPartition} content $sourceToTargetOffsetMap")
+    info(s"for test ::: targetToSourceOffsetMap topicPartition ${topicPartition} content $targetToSourceOffsetMap")
   }
 
   private def maybeGlobalStore(now: Long, logStartOffset: Long): Unit = {
     // 每隔一段时间，需要全量替换一下所有的KV对儿，将已经过期的数据清除，毕竟offsetMap一直增长造成OOM
-    if (now - lastGlobalStoreTimeStamp > 60 * 60 * 1000) {
+    // 60 * 60 * 1000 TODO 临时改成20秒
+    if (now - lastGlobalStoreTimeStamp > 20 * 1000) {
       inWriteLock(lock) {
         try {
           val begin = System.currentTimeMillis()
@@ -195,7 +239,7 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
           // 重新加载内存文件
           reloadOffsetMap()
           lastGlobalStoreTimeStamp = now
-          logger.info(s"update global source and target offset, time cost ${System.currentTimeMillis() - begin}")
+          info(s"update global source and target offset, time cost ${System.currentTimeMillis() - begin}")
         } catch {
           case e: IOException =>
             val msg = s"MM2, switch tmp file to normal failed"
@@ -206,6 +250,10 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
   }
 
   def read(sourceOffset: Long, logStartOffset: Long): Long = {
+    if (!validTopic()) {
+      warn(s"The topic partition is invalid, but read method invoked, TP $topicPartition")
+      return -1L
+    }
     val targetOffsetOption = sourceToTargetOffsetMap.get(sourceOffset)
     if (targetOffsetOption.isDefined) {
       // 这种情况是直接找到了目标值
@@ -220,12 +268,16 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
       val diff = sourceOffset - smallSourceOffset
       smallTargetOffset + diff
     } else {
-      logger.info(s"can't find target offset, sourceOffset $sourceOffset, so return logStartOffset $logStartOffset")
+      info(s"can't find target offset, sourceOffset $sourceOffset, so return logStartOffset $logStartOffset")
       logStartOffset
     }
   }
 
   def readSourceOffsetFromTarget(targetOffset: Long): Long = {
+    if (!validTopic()) {
+      warn(s"The topic partition is invalid, but readSourceOffsetFromTarget method invoked, TP $topicPartition")
+      return -1L
+    }
     val sourceOffsetOption = targetToSourceOffsetMap.get(targetOffset)
     if (sourceOffsetOption.isDefined) {
       // 这种情况是直接找到了目标值
@@ -240,8 +292,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File) extends Lo
       val diff = targetOffset - smallTargetOffset
       smallSourceOffset + diff
     } else {
-      logger.info(s"can't find target offset, targetOffset $targetOffset, so return 0")
-      0L
+      info(s"can't find target offset, targetOffset $targetOffset, so return -1")
+      -1L
     }
   }
 }

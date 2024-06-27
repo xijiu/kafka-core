@@ -583,7 +583,7 @@ class Log(@volatile private var _dir: File,
   private def recordVersion: RecordVersion = config.messageFormatVersion.recordVersion
 
   private def initializeSourceAndTargetOffsetData(): Unit = {
-    sourceAndTargetOffsetHandler = new SourceAndTargetOffsetHandler(dir, SourceAndTargetOffsetHandler.newFile(dir))
+    sourceAndTargetOffsetHandler = new SourceAndTargetOffsetHandler(dir, SourceAndTargetOffsetHandler.newFile(dir), topicPartition)
   }
 
   private def initializePartitionMetadata(): Unit = lock synchronized {
