@@ -20,7 +20,7 @@ public class ConsumerSubscribeTest3 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest3 consumerSubscribeTest3 = new ConsumerSubscribeTest3("127.0.0.1:9092", "single-partition-topic-2");
+        ConsumerSubscribeTest3 consumerSubscribeTest3 = new ConsumerSubscribeTest3("127.0.0.1:9092", "single-partition-topic");
         consumerSubscribeTest3.consume();
     }
 
@@ -79,7 +79,7 @@ public class ConsumerSubscribeTest3 {
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "4096");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "40960");
         props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-192.168.1.1-affinity");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;

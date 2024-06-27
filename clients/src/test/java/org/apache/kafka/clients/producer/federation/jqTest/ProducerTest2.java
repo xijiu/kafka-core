@@ -14,16 +14,17 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ProducerTest2 {
     private final String bootstrapConfig;
     private final String topic;
-    private static final int partitions = 1;
+    private final int partitions;
 
-    protected ProducerTest2(String bootstrapConfig, String topic) {
+    protected ProducerTest2(String bootstrapConfig, String topic, int partitions) {
         this.bootstrapConfig = bootstrapConfig;
         this.topic = topic;
+        this.partitions = partitions;
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest2 performanceTest = new ProducerTest2("127.0.0.1:9093", "single-partition-topic-2");
-        performanceTest.produce();
+        ProducerTest2 producerTest2 = new ProducerTest2("127.0.0.1:9093", "single-partition-topic", 1);
+        producerTest2.produce();
     }
 
 
@@ -49,7 +50,7 @@ public class ProducerTest2 {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 200);
+        }, 0, 1);
     }
 
     private Properties getCommonProperties() {
@@ -58,7 +59,7 @@ public class ProducerTest2 {
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
-        props.put(ProducerConfig.LINGER_MS_CONFIG, "1000");
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "300");
         props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
 //        ConsumerPerformanceTest.addSASL(props);
         return props;

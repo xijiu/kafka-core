@@ -6,7 +6,7 @@
  * (the "License"); you may not use this file except in compliance with
  * the License.  You may obtain a copy of the License at
  *
- *    http://www.apache.org/licenses/LICENSE-2.0
+ * http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -32,6 +32,7 @@ import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import scala.collection.immutable.TreeMap
+import scala.collection.mutable
 
 
 object SourceAndTargetOffsetHandler {
@@ -39,7 +40,9 @@ object SourceAndTargetOffsetHandler {
 
   def calculateSourceOffset(records: MemoryRecords): Long = {
     var lastRecord: Record = null
-    records.records().forEach(record => { lastRecord = record })
+    records.records().forEach(record => {
+      lastRecord = record
+    })
 
     val headers = lastRecord.headers()
     headers.foreach(header => {
@@ -61,6 +64,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
   private val lock = new ReentrantReadWriteLock()
   private var sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
   private var targetToSourceOffsetMap = TreeMap.empty[Long, Long]
+  private var sourceToTargetOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
+  private var targetToSourceOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
 
   private var lastStoreTargetOffset: Long = -1L
   private var lastStoreTimeStamp: Long = -1L
@@ -73,6 +78,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
   def close(): Unit = {
     sourceToTargetOffsetMap = TreeMap.empty[Long, Long]
     targetToSourceOffsetMap = TreeMap.empty[Long, Long]
+    sourceToTargetOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
+    targetToSourceOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
     lastStoreTargetOffset = -1L
     lastStoreTimeStamp = -1L
     lastGlobalStoreTimeStamp = -1L
@@ -141,12 +148,20 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
       if (targetToSourceOffsetMap.nonEmpty) {
         targetToSourceOffsetMap = TreeMap.empty[Long, Long]
       }
+      if (sourceToTargetOffsetLinkedMap.nonEmpty) {
+        sourceToTargetOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
+      }
+      if (targetToSourceOffsetLinkedMap.nonEmpty) {
+        targetToSourceOffsetLinkedMap = mutable.LinkedHashMap.empty[Long, Long]
+      }
       // 每次读取8个字节（一个long类型的大小），直到到达文件末尾
       while (dis.available() >= 16) {
         val sourceOffset = dis.readLong()
         val targetOffset = dis.readLong()
         sourceToTargetOffsetMap += (sourceOffset -> targetOffset)
         targetToSourceOffsetMap += (targetOffset -> sourceOffset)
+        sourceToTargetOffsetLinkedMap += (sourceOffset -> targetOffset)
+        targetToSourceOffsetLinkedMap += (targetOffset -> sourceOffset)
       }
       // 关闭数据流
       dis.close()
@@ -212,12 +227,15 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
       maxSourceOffset = lastElement._1
       maxTargetOffset = lastElement._2
       if (maxSourceOffset >= sourceOffset) {
+        info(s"for test ::: maxSourceOffset: ${maxSourceOffset}, sourceOffset: ${sourceOffset}")
         return
       }
     }
 
     sourceToTargetOffsetMap += (sourceOffset -> targetOffset)
     targetToSourceOffsetMap += (targetOffset -> sourceOffset)
+    sourceToTargetOffsetLinkedMap += (sourceOffset -> targetOffset)
+    targetToSourceOffsetLinkedMap += (targetOffset -> sourceOffset)
     if (sourceToTargetOffsetMap.size <= 3) {
       info(s"for test ::: sourceToTargetOffsetMap topicPartition ${topicPartition} content $sourceToTargetOffsetMap")
       info(s"for test ::: targetToSourceOffsetMap topicPartition ${topicPartition} content $targetToSourceOffsetMap")
@@ -237,6 +255,8 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
 
     info(s"for test ::: sourceToTargetOffsetMap topicPartition ${topicPartition} content $sourceToTargetOffsetMap")
     info(s"for test ::: targetToSourceOffsetMap topicPartition ${topicPartition} content $targetToSourceOffsetMap")
+    info(s"for test ::: sourceToTargetOffsetLinkedMap topicPartition ${topicPartition} content $sourceToTargetOffsetLinkedMap")
+    info(s"for test ::: targetToSourceOffsetLinkedMap topicPartition ${topicPartition} content $targetToSourceOffsetLinkedMap")
   }
 
   private def maybeGlobalStore(now: Long, logStartOffset: Long): Unit = {
