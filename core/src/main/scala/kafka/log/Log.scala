@@ -1541,7 +1541,10 @@ class Log(@volatile private var _dir: File,
     if (currentMaxSourceOffset == -1) {
       return false
     }
-    maxSourceOffset >= currentMaxSourceOffset
+    val result = maxSourceOffset >= currentMaxSourceOffset
+    info(s"source offset duplicate, cluster max source offset $maxSourceOffset, " +
+      s"but current request max source offset $currentMaxSourceOffset")
+    result
   }
 
   /**
