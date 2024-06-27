@@ -1515,7 +1515,9 @@ class Log(@volatile private var _dir: File,
     }
 
     // 根据SourceOffset去重
-    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic()) && origin == AppendOrigin.Client) {
+    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic())
+      && origin == AppendOrigin.Client && !isMM2InternalTopic(topicPartition.topic())) {
+
       if (isSourceOffsetDuplicate(records)) {
         val lastBatch = records.batches().asScala.last
 
@@ -1529,8 +1531,16 @@ class Log(@volatile private var _dir: File,
     (updatedProducers, completedTxns.toList, None)
   }
 
+  private def isMM2InternalTopic(topic: String): Boolean = {
+    topic.endsWith("checkpoints.internal") || topic.endsWith("heartbeats")
+  }
+
   private def isSourceOffsetDuplicate(records: MemoryRecords): Boolean = {
     val currentMaxSourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(records)
+    // 消息没有设置header，因此不进行去重判断
+    if (currentMaxSourceOffset == -1) {
+      return false
+    }
     maxSourceOffset >= currentMaxSourceOffset
   }
 
