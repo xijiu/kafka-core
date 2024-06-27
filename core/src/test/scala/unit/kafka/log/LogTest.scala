@@ -111,7 +111,7 @@ class LogTest {
           val producerStateManager = new ProducerStateManager(topicPartition, logDir, maxPidExpirationMs)
           val log = new Log(logDir, config, logStartOffset, logRecoveryPoint, time.scheduler, brokerTopicStats, time, maxPidExpirationMs,
             LogManager.ProducerIdExpirationCheckIntervalMs, topicPartition, producerStateManager, logDirFailureChannel, hadCleanShutdown) {
-            override def recoverLog(): Long = {
+            override def recoverLog(): (Long, Long) = {
               if (simulateError)
                 throw new RuntimeException
               cleanShutdownInterceptedValue = hadCleanShutdown

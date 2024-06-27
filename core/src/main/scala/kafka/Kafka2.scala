@@ -84,6 +84,7 @@ object Kafka2 extends Logging {
     var newArgs = args
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+      ToolsUtils.loadLog4jConfigurations("/Users/likangning/product/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka2")
       if (ToolsUtils.isDeveloperSean) {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster2")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
@@ -96,7 +97,7 @@ object Kafka2 extends Logging {
       if (ToolsUtils.isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka2")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka2")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka224")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka225")
         serverProps.setProperty("listeners", "PLAINTEXT://:9093")
         serverProps.setProperty("federation.seq", "2")
         serverProps.setProperty("federation.local.cluster.name", "__cluster2")

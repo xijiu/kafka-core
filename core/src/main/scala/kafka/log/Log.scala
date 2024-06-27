@@ -1310,6 +1310,10 @@ class Log(@volatile private var _dir: File,
               s"to partition $topicPartition, which exceeds the maximum configured segment size of ${config.segmentSize}.")
           }
 
+          if (isSourceOffsetDuplicate(validRecords, origin)) {
+            throw new SourceOffsetDuplicateException(s"Source offset duplicate")
+          }
+
           // maybe roll the log if this segment is full
           val segment = maybeRoll(validRecords.sizeInBytes, appendInfo)
 
@@ -1325,7 +1329,7 @@ class Log(@volatile private var _dir: File,
 
           maybeDuplicate match {
             case Some(duplicate) =>
-              info(s"${topicPartition.topic()} duplicate duplicate duplicate duplicate duplicate !!!!!!")
+              info(s"for test ::: ${topicPartition.topic()} duplicate duplicate duplicate duplicate duplicate !!!!!!")
               appendInfo.firstOffset = Some(LogOffsetMetadata(duplicate.firstOffset))
               appendInfo.lastOffset = duplicate.lastOffset
               appendInfo.logAppendTime = duplicate.timestamp
@@ -1334,6 +1338,10 @@ class Log(@volatile private var _dir: File,
               // Before appending update the first offset metadata to include segment information
               appendInfo.firstOffset = appendInfo.firstOffset.map { offsetMetadata =>
                 offsetMetadata.copy(segmentBaseOffset = segment.baseOffset, relativePositionInSegment = segment.size)
+              }
+
+              if (isSourceOffsetDuplicate(validRecords, origin)) {
+                return appendInfo
               }
 
               segment.append(largestOffset = appendInfo.lastOffset,
@@ -1515,19 +1523,19 @@ class Log(@volatile private var _dir: File,
       relativePositionInSegment += batch.sizeInBytes
     }
 
-    // 根据SourceOffset去重
-    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic())
-      && origin == AppendOrigin.Client && !isMM2InternalTopic(topicPartition.topic())) {
-
-      if (isSourceOffsetDuplicate(records)) {
-        val lastBatch = records.batches().asScala.last
-
-        val lastOffset = lastBatch.lastOffset()
-        val offsetDelta = lastBatch.lastOffset() - lastBatch.baseOffset()
-        val duplicate = new BatchMetadata(0, lastOffset, offsetDelta.toInt, lastBatch.maxTimestamp())
-        return (updatedProducers, completedTxns.toList, Some(duplicate))
-      }
-    }
+//    // 根据SourceOffset去重
+//    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic())
+//      && origin == AppendOrigin.Client && !isMM2InternalTopic(topicPartition.topic())) {
+//
+//      if (isSourceOffsetDuplicate(records)) {
+//        val lastBatch = records.batches().asScala.last
+//
+//        val lastOffset = lastBatch.lastOffset()
+//        val offsetDelta = lastBatch.lastOffset() - lastBatch.baseOffset()
+//        val duplicate = new BatchMetadata(0, lastOffset, offsetDelta.toInt, lastBatch.maxTimestamp())
+//        return (updatedProducers, completedTxns.toList, Some(duplicate))
+//      }
+//    }
 
     (updatedProducers, completedTxns.toList, None)
   }
@@ -1536,16 +1544,23 @@ class Log(@volatile private var _dir: File,
     topic.endsWith("checkpoints.internal") || topic.endsWith("heartbeats")
   }
 
-  private def isSourceOffsetDuplicate(records: MemoryRecords): Boolean = {
-    val currentMaxSourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(records)
-    // 消息没有设置header，因此不进行去重判断
-    if (currentMaxSourceOffset == -1) {
-      return false
+  private def isSourceOffsetDuplicate(records: MemoryRecords, origin: AppendOrigin): Boolean = {
+    if (KafkaConfig.FederationOriginMode && isRemoteTopic(topicPartition.topic())
+      && origin == AppendOrigin.Client && !isMM2InternalTopic(topicPartition.topic())) {
+
+      val currentMaxSourceOffset = SourceAndTargetOffsetHandler.calculateSourceOffset(records)
+      // 消息没有设置header，因此不进行去重判断
+      if (currentMaxSourceOffset == -1) {
+        return false
+      }
+      val result = maxSourceOffset >= currentMaxSourceOffset
+      if (result) {
+        info(s"source offset duplicate, cluster max source offset $maxSourceOffset, " +
+          s"but current request max source offset $currentMaxSourceOffset")
+      }
+      return result
     }
-    val result = maxSourceOffset >= currentMaxSourceOffset
-    info(s"source offset duplicate, cluster max source offset $maxSourceOffset, " +
-      s"but current request max source offset $currentMaxSourceOffset")
-    result
+    false
   }
 
   /**

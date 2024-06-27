@@ -84,6 +84,7 @@ object Kafka extends Logging {
     var newArgs = args
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
+      ToolsUtils.loadLog4jConfigurations("/Users/likangning/product/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka1")
       if (ToolsUtils.isDeveloperSean) {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
@@ -96,7 +97,7 @@ object Kafka extends Logging {
       if (ToolsUtils.isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka113")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka114")
         if (ToolsUtils.isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")

@@ -22,6 +22,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.SourceOffsetDuplicateException;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.common.metrics.Sensor;
@@ -391,7 +392,7 @@ class WorkerSourceTask extends WorkerTask {
                                     logConsumerOffsetDetail(producerRecord);
                                     e = null;
                                 }
-                                if (e != null) {
+                                if (e != null && !(e instanceof SourceOffsetDuplicateException)) {
                                     log.error("{} failed to send record to {}: ", WorkerSourceTask.this, topic, e);
                                     log.debug("{} Failed record: {}", WorkerSourceTask.this, preTransformRecord);
                                     producerSendException.compareAndSet(null, e);

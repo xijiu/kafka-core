@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
  * {@link Errors#CLUSTER_AUTHORIZATION_FAILED}
  * {@link Errors#TRANSACTIONAL_ID_AUTHORIZATION_FAILED}
  * {@link Errors#INVALID_RECORD}
+ * {@link Errors#SOURCE_OFFSET_DUPLICATE}
  */
 public class ProduceResponse extends AbstractResponse {
     public static final long INVALID_OFFSET = -1L;
