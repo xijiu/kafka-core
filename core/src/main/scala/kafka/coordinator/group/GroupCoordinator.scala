@@ -1075,7 +1075,7 @@ class GroupCoordinator(val brokerId: Int,
           val localOffset = offsetMap(tp).offset
           result = offsetMetadata.offset > localOffset
 
-          if (!result) {
+          if (!result && (offsetMetadata.offset < localOffset)) {
             info(s"ignore offset commit, try commit offset ${offsetMetadata.offset}, but local offset $localOffset " +
               s"group ${group.groupId}, tp $tp, offset ${offsetMetadata.offset}")
           }
@@ -1508,7 +1508,7 @@ class GroupCoordinator(val brokerId: Int,
   }
 
   def onCompleteJoin(group: GroupMetadata): Unit = {
-    println(s"for test ::: onCompleteJoin group ${group.groupId}")
+    info(s"onCompleteJoin group ${group.groupId}")
     group.inLock {
       val notYetRejoinedDynamicMembers = group.notYetRejoinedMembers.filterNot(_._2.isStaticMember)
       if (notYetRejoinedDynamicMembers.nonEmpty) {
@@ -1542,6 +1542,7 @@ class GroupCoordinator(val brokerId: Int,
 
           // 这里主要是处理federation response请求
           operateFederationRebalance(group)
+          info(s"ack federation rebalance over ${group.groupId}")
 //          groupManager.storeGroup(group, Map.empty, error => {
 //            if (error != Errors.NONE) {
 //              // we failed to write the empty group metadata. If the broker fails before another rebalance,
@@ -1590,29 +1591,41 @@ class GroupCoordinator(val brokerId: Int,
   }
 
   private def operateFederationRebalance(groupMetadata: GroupMetadata): Boolean = {
+    val protocolType = groupMetadata.protocolType
+    val protocolName: String = if (protocolType.isDefined) protocolType.get else "none"
+    info(s"federation rebalance entrance, group ${groupMetadata.groupId}, protocolName $protocolName, " +
+      s"current cluster state ${ClusterStateManager.currentState()}")
     // 1. 如果当前是单机模式，那么直接返回，不做后续操作
     // 2. 只处理consumer协议类型的。mm2的协议是connect，而客户端连接过来的协议是consumer
     // 3. 当前集群状态如果是灾难状态，那么立即返回
     if (!KafkaConfig.FederationOriginMode
-      || groupMetadata.protocolType.get.equals("connect")
+      || "connect".equals(protocolName)
       || ClusterStateManager.isDisasterState) {
+      info(s"federation rebalance ignored, federation mode ${KafkaConfig.FederationOriginMode}, " +
+        s"protocol type $protocolName, current cluster state ${ClusterStateManager.currentState()}")
       return true
     }
 
     if (!ClusterStateManager.isStableState) {
+      info(s"federation rebalance ignored, current cluster state error ${ClusterStateManager.currentState()}")
       return false
     }
 
     // 这种case下，rebalance由本集群发起，并向remote集群发送当前已经加入组的本地集群member信息，继而由remote集群来制定
     // 全局的rebalance方案，然后再将rebalance方案发送给本地集群，从而完成联邦rebalance的效果
-    if (groupMetadata.getFederationRebalanceKey() == null) {
-      info(s"current cluster active operate federation rebalance, group ${groupMetadata.groupId}")
-      requestRebalanceInfoToRemoteCluster(groupMetadata)
-    } else {
-      info(s"current cluster passive operate federation rebalance, group ${groupMetadata.groupId}")
-      // 这种case下，是对上一种case的响应
-      responseRebalanceInfo(groupMetadata)
+    try {
+      if (groupMetadata.getFederationRebalanceKey() == null) {
+        info(s"current cluster active operate federation rebalance, group ${groupMetadata.groupId}")
+        requestRebalanceInfoToRemoteCluster(groupMetadata)
+      } else {
+        info(s"current cluster passive operate federation rebalance, group ${groupMetadata.groupId}")
+        // 这种case下，是对上一种case的响应
+        responseRebalanceInfo(groupMetadata)
+      }
+    } catch {
+      case ex: Exception => error(s"federation rebalance error, group ${groupMetadata.groupId}", ex)
     }
+    false
   }
 
   private def responseRebalanceInfo(groupMetadata: GroupMetadata): Boolean = {
@@ -1633,6 +1646,8 @@ class GroupCoordinator(val brokerId: Int,
       println(s"for test ::: sendRebalanceInfoToRemoteCluster memberId ${member.memberId}, topics $topics")
     })
 
+    info(s"for test ::: metadataCache.getAllTopics are  ${metadataCache.getAllTopics()}")
+
     val javaTopicAndPartitionNumMap: util.Map[String, Integer] = new util.HashMap[String, Integer]()
     metadataCache.getAllTopics().foreach(topic => {
       javaTopicAndPartitionNumMap.put(topic, metadataCache.numPartitions(topic).get)
@@ -1642,6 +1657,8 @@ class GroupCoordinator(val brokerId: Int,
     remoteMemberInfo.foreach { case (key, value) =>
       javaRemoteMemberInfo.put(key, value.asJava)
     }
+
+    info(s"prepare calculate federation rebalance, group ${groupMetadata.groupId}, topic-partition-map $javaTopicAndPartitionNumMap")
 
     val assign = FederationRebalanceHandler.calculatePartitionAssign(
       javaLocalMemberInfo,
@@ -1721,18 +1738,15 @@ class GroupCoordinator(val brokerId: Int,
       if (byteArray == null) {
         Thread.sleep(500)
         costTimeWait = System.currentTimeMillis() - beginTime
-        println(s"for test ::: federation rebalance, waiting status, but not received remote cluster ack, time cost $costTimeWait")
         info(s"federation rebalance, waiting status, but not received remote cluster ack, time cost $costTimeWait")
       } else {
         val costTimeReceive = System.currentTimeMillis() - beginTime
-        println(s"for test ::: federation rebalance, succeed received remote cluster ack, time cost $costTimeReceive")
         info(s"federation rebalance, succeed received remote cluster ack, time cost $costTimeReceive")
         val byteArrayInputStream = new ByteArrayInputStream(byteArray)
         val objectInputStream = new ObjectInputStream(byteArrayInputStream)
         val assignMap = objectInputStream.readObject().asInstanceOf[util.Map[String, util.Set[TopicPartition]]]
         objectInputStream.close()
 
-        println(s"for test ::: received remote assign $assignMap")
         info(s"federation rebalance, receive remote cluster assign $assignMap")
         val javaAssignment = RebalanceTools.protocolTrans(assignMap)
         val groupAssignment = javaAssignment.asScala.toMap

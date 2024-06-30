@@ -76,6 +76,7 @@ private[group] class InitialDelayedJoin(
   override def onComplete(): Unit = {
     group.inLock {
       if (group.newMemberAdded && remainingMs != 0) {
+        info(s"InitialDelayedJoin branch 1, group ${group.groupId}")
         group.newMemberAdded = false
         val delay = min(configuredRebalanceDelay, remainingMs)
         val remaining = max(remainingMs - delayMs, 0)
@@ -86,8 +87,10 @@ private[group] class InitialDelayedJoin(
           delay,
           remaining
         ), Seq(GroupJoinKey(group.groupId)))
-      } else
+      } else {
+        info(s"InitialDelayedJoin branch 2, group ${group.groupId}")
         super.onComplete()
+      }
     }
   }
 

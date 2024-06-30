@@ -18,6 +18,7 @@
 package org.apache.kafka.connect.mirror;
 
 import org.apache.kafka.common.annotation.InterfaceStability;
+import org.apache.kafka.common.internals.Topic;
 
 /** Defines which topics are "remote topics". e.g. "us-west.topic1". */
 @InterfaceStability.Evolving
@@ -54,7 +55,9 @@ public interface ReplicationPolicy {
 
     /** Internal topics are never replicated. */
     default boolean isInternalTopic(String topic) {
-        return topic.endsWith(".internal") || topic.endsWith("-internal") || topic.startsWith("__")
-            || topic.startsWith(".");
+//        return topic.endsWith(".internal") || topic.endsWith("-internal") || topic.startsWith("__")
+//            || topic.startsWith(".");
+        return topic.endsWith(".internal") || topic.endsWith("-internal") || Topic.isInternal(topic)
+                || topic.startsWith(".");
     }
 }

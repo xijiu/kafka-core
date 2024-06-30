@@ -196,7 +196,7 @@ public class MirrorSourceConnector extends SourceConnector {
         Set<String> topics = listTopics(sourceAdminClient).stream()
             .filter(this::shouldReplicateTopic)
             .collect(Collectors.toSet());
-        log.info("source topics: {}, target cluster port is {}", topics,  sourceAdminClient.describeCluster().controller().get().port());
+        log.info("for test ::: source topics: {}, target cluster port is {}", topics,  sourceAdminClient.describeCluster().controller().get().port());
         return describeTopics(sourceAdminClient, topics).stream()
             .flatMap(MirrorSourceConnector::expandTopicDescription)
             .collect(Collectors.toList());
@@ -354,6 +354,11 @@ public class MirrorSourceConnector extends SourceConnector {
 
     private void createNewTopics(Set<String> newSourceTopics, Map<String, Long> sourceTopicToPartitionCounts)
             throws ExecutionException, InterruptedException {
+        newSourceTopics.remove(Topic.GROUP_METADATA_TOPIC_NAME);
+        if (newSourceTopics.isEmpty()) {
+            return;
+        }
+
         Map<String, Config> sourceTopicToConfig = describeTopicConfigs(newSourceTopics);
         Map<String, NewTopic> newTopics = newSourceTopics.stream()
                 .map(sourceTopic -> {
@@ -364,12 +369,11 @@ public class MirrorSourceConnector extends SourceConnector {
                             .configs(configs);
                 })
                 .collect(Collectors.toMap(NewTopic::name, Function.identity()));
-//        createNewTopics(newTopics);
+        createNewTopics(newTopics);
     }
 
     // visible for testing
     void createNewTopics(Map<String, NewTopic> newTopics) {
-        log.info("for test ::: createNewTopics, createNewTopics {}", newTopics.keySet());
         targetAdminClient.createTopics(newTopics.values(), new CreateTopicsOptions()).values().forEach((k, v) -> v.whenComplete((x, e) -> {
             if (e != null) {
                 log.warn("Could not create topic {}.", k, e);

@@ -97,7 +97,7 @@ object Kafka extends Logging {
       if (ToolsUtils.isMac) {
         serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
         serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka114")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka115")
         if (ToolsUtils.isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")

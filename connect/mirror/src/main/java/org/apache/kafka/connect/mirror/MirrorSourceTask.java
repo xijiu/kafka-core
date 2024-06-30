@@ -77,6 +77,7 @@ public class MirrorSourceTask extends SourceTask {
 
     @Override
     public void start(Map<String, String> props) {
+        System.out.println("for test ::: props props props is " + props);
         MirrorTaskConfig config = new MirrorTaskConfig(props);
         outstandingOffsetSyncs = new Semaphore(MAX_OUTSTANDING_OFFSET_SYNCS);
         consumerAccess = new Semaphore(1);  // let one thread at a time access the consumer
@@ -139,9 +140,6 @@ public class MirrorSourceTask extends SourceTask {
             List<SourceRecord> sourceRecords = new ArrayList<>(records.count());
             for (ConsumerRecord<byte[], byte[]> record : records) {
                 SourceRecord converted = convertRecord(record);
-                if (record.topic().equals(MirrorUtils.testTopic)) {
-                    System.out.println(String.format("for test ::: it's here, source record, offset %s", converted.kafkaPartition()));
-                }
                 sourceRecords.add(converted);
                 TopicPartition topicPartition = new TopicPartition(converted.topic(), converted.kafkaPartition());
                 metrics.recordAge(topicPartition, System.currentTimeMillis() - record.timestamp());
@@ -226,9 +224,6 @@ public class MirrorSourceTask extends SourceTask {
             } else {
                 log.trace("Sync'd offsets for {}: {}=={}", topicPartition,
                     upstreamOffset, downstreamOffset);
-            }
-            if (offsetSync.topicPartition().topic().equals(MirrorUtils.testTopic)) {
-                System.out.println(String.format("for test ::: it's here 222, offsetSync %s", offsetSync));
             }
             outstandingOffsetSyncs.release();
         });
