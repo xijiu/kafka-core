@@ -77,28 +77,32 @@ public class MirrorSourceTask extends SourceTask {
 
     @Override
     public void start(Map<String, String> props) {
-        System.out.println("for test ::: props props props is " + props);
-        MirrorTaskConfig config = new MirrorTaskConfig(props);
-        outstandingOffsetSyncs = new Semaphore(MAX_OUTSTANDING_OFFSET_SYNCS);
-        consumerAccess = new Semaphore(1);  // let one thread at a time access the consumer
-        sourceClusterAlias = config.sourceClusterAlias();
-        metrics = config.metrics();
-        pollTimeout = config.consumerPollTimeout();
-        maxOffsetLag = config.maxOffsetLag();
-        replicationPolicy = config.replicationPolicy();
-        partitionStates = new HashMap<>();
-        offsetSyncsTopic = config.offsetSyncsTopic();
-        consumer = MirrorUtils.newConsumer(config.sourceConsumerConfig());
-        offsetProducer = MirrorUtils.newProducer(config.sourceProducerConfig());
-        Set<TopicPartition> taskTopicPartitions = config.taskTopicPartitions();
-        Map<TopicPartition, Long> topicPartitionOffsets = loadOffsets(taskTopicPartitions);
-        consumer.assign(topicPartitionOffsets.keySet());
-        log.info("Starting with {} previously uncommitted partitions.", topicPartitionOffsets.entrySet().stream()
-            .filter(x -> x.getValue() == 0L).count());
-        log.trace("Seeking offsets: {}", topicPartitionOffsets);
-        topicPartitionOffsets.forEach(consumer::seek);
-        log.info("{} replicating {} topic-partitions {}->{}: {}.", Thread.currentThread().getName(),
-            taskTopicPartitions.size(), sourceClusterAlias, config.targetClusterAlias(), taskTopicPartitions);
+        try {
+            MirrorTaskConfig config = new MirrorTaskConfig(props);
+            outstandingOffsetSyncs = new Semaphore(MAX_OUTSTANDING_OFFSET_SYNCS);
+            consumerAccess = new Semaphore(1);  // let one thread at a time access the consumer
+            sourceClusterAlias = config.sourceClusterAlias();
+            metrics = config.metrics();
+            pollTimeout = config.consumerPollTimeout();
+            maxOffsetLag = config.maxOffsetLag();
+            replicationPolicy = config.replicationPolicy();
+            partitionStates = new HashMap<>();
+            offsetSyncsTopic = config.offsetSyncsTopic();
+            consumer = MirrorUtils.newConsumer(config.sourceConsumerConfig());
+            offsetProducer = MirrorUtils.newProducer(config.sourceProducerConfig());
+            Set<TopicPartition> taskTopicPartitions = config.taskTopicPartitions();
+            Map<TopicPartition, Long> topicPartitionOffsets = loadOffsets(taskTopicPartitions);
+            consumer.assign(topicPartitionOffsets.keySet());
+            log.info("Starting with {} previously uncommitted partitions.", topicPartitionOffsets.entrySet().stream()
+                    .filter(x -> x.getValue() == 0L).count());
+            log.trace("Seeking offsets: {}", topicPartitionOffsets);
+            topicPartitionOffsets.forEach(consumer::seek);
+            log.info("{} replicating {} topic-partitions {}->{}: {}.", Thread.currentThread().getName(),
+                    taskTopicPartitions.size(), sourceClusterAlias, config.targetClusterAlias(), taskTopicPartitions);
+        } catch (Exception e) {
+            log.error("mirror source task start error, props {}", props, e);
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
@@ -209,8 +213,7 @@ public class MirrorSourceTask extends SourceTask {
     }
 
     // sends OffsetSync record upstream to internal offsets topic
-    private void sendOffsetSync(TopicPartition topicPartition, long upstreamOffset,
-            long downstreamOffset) {
+    private void sendOffsetSync(TopicPartition topicPartition, long upstreamOffset, long downstreamOffset) {
         if (!outstandingOffsetSyncs.tryAcquire()) {
             // Too many outstanding offset syncs.
             return;
@@ -236,7 +239,17 @@ public class MirrorSourceTask extends SourceTask {
     private Long loadOffset(TopicPartition topicPartition) {
         Map<String, Object> wrappedPartition = MirrorUtils.wrapPartition(topicPartition, sourceClusterAlias);
         Map<String, Object> wrappedOffset = context.offsetStorageReader().offset(wrappedPartition);
-        return MirrorUtils.unwrapOffset(wrappedOffset) + 1;
+
+        // topic中持久化存储的offset
+        Long persistMaxOffset = MirrorUtils.unwrapOffset(wrappedOffset);
+        // 内存中存储的offset
+        PartitionState partitionState = PartitionState.totalPartitionStateMap.get(topicPartition);
+        long memoryMaxOffset = partitionState == null ? -1L : partitionState.maxSourceOffset;
+        long maxSourceOffset = Math.max(memoryMaxOffset, persistMaxOffset);
+
+        log.info("load offset, topic partition {}, store max offset {}, memory max offset {}, so final offset {}",
+                topicPartition, persistMaxOffset, memoryMaxOffset, maxSourceOffset);
+        return maxSourceOffset + 1;
     }
 
     // visible for testing 
@@ -273,12 +286,13 @@ public class MirrorSourceTask extends SourceTask {
     }
 
     static class PartitionState {
-        private static Map<TopicPartition, PartitionState> totalPartitionStateMap = new ConcurrentHashMap<>();
+        private static final Map<TopicPartition, PartitionState> totalPartitionStateMap = new ConcurrentHashMap<>();
         long previousUpstreamOffset = -1L;
         long previousDownstreamOffset = -1L;
         long lastSyncUpstreamOffset = -1L;
         long lastSyncDownstreamOffset = -1L;
         long maxOffsetLag;
+        long maxSourceOffset = -1L;
 
         PartitionState(long maxOffsetLag) {
             this.maxOffsetLag = maxOffsetLag;
@@ -292,22 +306,43 @@ public class MirrorSourceTask extends SourceTask {
         }
 
         // true if we should emit an offset sync
+//        boolean update(long upstreamOffset, long downstreamOffset) {
+//            boolean shouldSyncOffsets = false;
+//            long upstreamStep = upstreamOffset - lastSyncUpstreamOffset;
+//            long downstreamTargetOffset = lastSyncDownstreamOffset + upstreamStep;
+//            if (lastSyncDownstreamOffset == -1L
+//                    || downstreamOffset - downstreamTargetOffset >= maxOffsetLag
+//                    || upstreamOffset - previousUpstreamOffset != 1L
+//                    || downstreamOffset < previousDownstreamOffset) {
+//                lastSyncUpstreamOffset = upstreamOffset;
+//                lastSyncDownstreamOffset = downstreamOffset;
+//                shouldSyncOffsets = true;
+//            }
+//            previousUpstreamOffset = upstreamOffset;
+//            previousDownstreamOffset = downstreamOffset;
+//            return shouldSyncOffsets;
+//        }
+
         boolean update(long upstreamOffset, long downstreamOffset) {
             boolean shouldSyncOffsets = false;
-            long upstreamStep = upstreamOffset - lastSyncUpstreamOffset;
-            long downstreamTargetOffset = lastSyncDownstreamOffset + upstreamStep;
-            if (lastSyncDownstreamOffset == -1L
-                    || downstreamOffset - downstreamTargetOffset >= maxOffsetLag
-                    || upstreamOffset - previousUpstreamOffset != 1L
-                    || downstreamOffset < previousDownstreamOffset) {
-                System.out.println(String.format("for test ::: it's here, update update update, currUpstreamOffset %d, currDownstreamOffset %d, previousUpstreamOffset %d, previousDownstreamOffset %d, lastSyncUpstreamOffset %d, lastSyncDownstreamOffset %d, maxOffsetLag %d",
-                        upstreamOffset, downstreamOffset, previousUpstreamOffset, previousDownstreamOffset, lastSyncUpstreamOffset, lastSyncDownstreamOffset, maxOffsetLag));
+            long currDiff = downstreamOffset - upstreamOffset;
+            long lastSyncDiff = lastSyncDownstreamOffset - lastSyncUpstreamOffset;
+            // 是否刚启动
+            boolean isInit = lastSyncDownstreamOffset == -1L;
+            // 当前offset的差值与上一次存储的差值是否一致
+            boolean isOffsetDiffNotSame = upstreamOffset > lastSyncUpstreamOffset && currDiff != lastSyncDiff;
+            // 是否超过了最大同步的lag
+            boolean isExceedMaxLag = upstreamOffset - lastSyncUpstreamOffset > 50;
+
+
+            if (isInit || isOffsetDiffNotSame || isExceedMaxLag) {
                 lastSyncUpstreamOffset = upstreamOffset;
                 lastSyncDownstreamOffset = downstreamOffset;
                 shouldSyncOffsets = true;
             }
             previousUpstreamOffset = upstreamOffset;
             previousDownstreamOffset = downstreamOffset;
+            maxSourceOffset = Math.max(upstreamOffset, maxSourceOffset);
             return shouldSyncOffsets;
         }
     }
