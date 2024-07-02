@@ -160,7 +160,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
               client,
               metrics,
               metricGrpPrefix,
-              time);
+              time, clusterChangeHandler);
         this.rebalanceConfig = rebalanceConfig;
         this.log = logContext.logger(ConsumerCoordinator.class);
         this.metadata = metadata;

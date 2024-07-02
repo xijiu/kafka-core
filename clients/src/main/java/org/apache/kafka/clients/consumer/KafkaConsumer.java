@@ -775,7 +775,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     time,
                     retryBackoffMs,
                     config.getInt(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG),
-                    heartbeatIntervalMs); //Will avoid blocking an extended period of time to prevent heartbeat thread starvation
+                    heartbeatIntervalMs,
+                    clusterChangeHandler); //Will avoid blocking an extended period of time to prevent heartbeat thread starvation
 
 //            this.assignors = getAssignorInstances(config.getList(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG),
 //                    config.originals(Collections.singletonMap(ConsumerConfig.CLIENT_ID_CONFIG, clientId)));
@@ -1313,6 +1314,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void maybeChangeCluster() {
+        System.out.println("for test ::: maybeChangeCluster maybeChangeCluster !!!");
         if (!clusterChangeHandler.isFederationMode()) {
             return;
         }
@@ -1364,7 +1366,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
                 for (TopicPartition newAssignedPartition : newAssignedPartitions) {
                     TopicPartition userPartition = clusterChangeHandler.transRealToUserTopicPartition(newAssignedPartition);
-                    System.out.printf("for test ::: userPartition is %s, newAssignedPartition %s, oldUserPartitionMap %s, %n", userPartition, newAssignedPartition, oldUserPartitionMap);
+                    log.info("cluster switch assign mode, userPartition {}, newAssignedPartition {}, oldUserPartitionMap {}",
+                            userPartition, newAssignedPartition, oldUserPartitionMap);
                     AssignPositionBean oldAssignPositionBean = oldUserPartitionMap.get(userPartition);
                     boolean oldConnectSource = oldAssignPositionBean.isConnectSourceTopic;
                     boolean newConnectSource = !clusterChangeHandler.isRemoteTopic(newAssignedPartition.topic());
@@ -1687,9 +1690,14 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
             maybeThrowInvalidGroupIdException();
             offsets.forEach(this::updateLastSeenEpochIfNewer);
-            if (!coordinator.commitOffsetsSync(new HashMap<>(offsets), time.timer(timeout))) {
-                throw new TimeoutException("Timeout of " + timeout.toMillis() + "ms expired before successfully " +
-                        "committing offsets " + offsets);
+            boolean commitResult = coordinator.commitOffsetsSync(new HashMap<>(offsets), time.timer(timeout));
+            if (!commitResult) {
+                if (clusterChangeHandler.allNodeCrashed()) {
+                    log.warn("offset sync commit failed, but current is federation mode, so just ignore and wait retry");
+                } else {
+                    throw new TimeoutException("Timeout of " + timeout.toMillis() + "ms expired before successfully " +
+                            "committing offsets " + offsets);
+                }
             }
         } finally {
             release();

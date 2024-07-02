@@ -1339,7 +1339,7 @@ public class Fetcher<K, V> implements Closeable {
             if (pair.sourceOffset == sourceOffset) {
                 return pair.targetOffset;
             } else {
-                System.out.printf("for test ::: need find source offset %d, but find cache data (sourceOffset %d, targetOffset %d) %n",
+                log.info("need find source offset {}, but find cache data (sourceOffset {}, targetOffset {})",
                         sourceOffset, pair.sourceOffset, pair.targetOffset);
                 throw new RuntimeException("An unexpected exception occurred while seeking the position");
             }

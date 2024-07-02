@@ -6,7 +6,10 @@ import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.Common;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.Header;
+import org.apache.kafka.common.record.MM2;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.utils.ByteUtils;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -28,7 +31,7 @@ public class ConsumerAssignTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerAssignTest1 consumerSubscribeTest1 = new ConsumerAssignTest1("127.0.0.1:9092,127.0.0.1:9093", "topicB");
+        ConsumerAssignTest1 consumerSubscribeTest1 = new ConsumerAssignTest1("127.0.0.1:9092,127.0.0.1:9093", "topicA");
         consumerSubscribeTest1.consume();
     }
 
@@ -39,18 +42,23 @@ public class ConsumerAssignTest1 {
         List<String> topicList = new ArrayList<>(Arrays.asList(topic.split(",")));
         System.out.println("topicList is: " + topicList);
 
-        TopicPartition topicPartition = new TopicPartition(topic, 1);
+        TopicPartition topicPartition = new TopicPartition(topic, 0);
         kafkaConsumer.assign(Collections.singletonList(topicPartition));
-        kafkaConsumer.seek(topicPartition, 100);
+        kafkaConsumer.seek(topicPartition, 0);
 
         while (true) {
             ConsumerRecords<String, String> records = kafkaConsumer.poll(Duration.ofSeconds(1));
             System.out.println(new Date() + ": consume msg number is: " + records.count());
             for (ConsumerRecord<String, String> record : records) {
-                System.out.printf("%s-%d, msg body %s (with offset %d) %n", record.topic(), record.partition(), record.value(), record.offset());
+                long sourceOffset = -1L;
+                Header header = record.headers().lastHeader(MM2.sourceOffsetHeaderKey);
+                if (header != null && header.value() != null) {
+                    sourceOffset = ByteUtils.bytesToLong(header.value());
+                }
+                System.out.printf("topic partition: %s-%d, msg body [%s] (with offset %d), source offset %d %n", record.topic(), record.partition(), record.value(), record.offset(), sourceOffset);
             }
             kafkaConsumer.commitSync();
-            Common.sleepSecond(5);
+            Common.sleepSecond(3);
         }
     }
 

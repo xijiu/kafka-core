@@ -84,7 +84,7 @@ public class WorkerCoordinator extends AbstractCoordinator implements Closeable 
               client,
               metrics,
               metricGrpPrefix,
-              time);
+              time, null);
         this.log = logContext.logger(WorkerCoordinator.class);
         this.restUrl = restUrl;
         this.configStorage = configStorage;

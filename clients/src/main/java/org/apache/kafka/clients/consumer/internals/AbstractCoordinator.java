@@ -18,6 +18,7 @@ package org.apache.kafka.clients.consumer.internals;
 
 import org.apache.kafka.clients.ClientResponse;
 import org.apache.kafka.clients.GroupRebalanceConfig;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.errors.AuthenticationException;
@@ -148,6 +149,9 @@ public abstract class AbstractCoordinator implements Closeable {
 
     protected MemberState state = MemberState.UNJOINED;
 
+    protected final ClusterChangeHandler clusterChangeHandler;
+
+
 
     /**
      * Initialize the coordination manager.
@@ -157,7 +161,8 @@ public abstract class AbstractCoordinator implements Closeable {
                                ConsumerNetworkClient client,
                                Metrics metrics,
                                String metricGrpPrefix,
-                               Time time) {
+                               Time time,
+                               ClusterChangeHandler clusterChangeHandler) {
         Objects.requireNonNull(rebalanceConfig.groupId,
                                "Expected a non-null group id for coordinator construction");
         this.rebalanceConfig = rebalanceConfig;
@@ -166,6 +171,7 @@ public abstract class AbstractCoordinator implements Closeable {
         this.time = time;
         this.heartbeat = new Heartbeat(rebalanceConfig, time);
         this.sensors = new GroupCoordinatorMetrics(metrics, metricGrpPrefix);
+        this.clusterChangeHandler = clusterChangeHandler;
     }
 
     public static void setJoinGroupRawTag(int tag) {
@@ -247,6 +253,10 @@ public abstract class AbstractCoordinator implements Closeable {
             return true;
 
         do {
+            // 如果全部节点均宕机了，那么直接返回false，等待metadata重置
+            if (clusterChangeHandler != null && clusterChangeHandler.allNodeCrashed()) {
+                return false;
+            }
             if (fatalFindCoordinatorException != null) {
                 final RuntimeException fatalException = fatalFindCoordinatorException;
                 fatalFindCoordinatorException = null;

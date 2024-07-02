@@ -126,7 +126,11 @@ public class ClusterChangeHandler {
             return false;
         }
         int totalNodeNum = metadata.fetch().nodes().size();
-        return disconnectNodes.size() == totalNodeNum;
+        boolean allCrashed = disconnectNodes.size() == totalNodeNum;
+        if (allCrashed) {
+            log.info("all nodes crashed, total node num {}, crash num {}", totalNodeNum, disconnectNodes.size());
+        }
+        return allCrashed;
     }
 
     /**
@@ -162,6 +166,7 @@ public class ClusterChangeHandler {
 
         int totalNodeNum = metadata.fetch().nodes().size();
         if (totalNodeNum == disconnectNodes.size()) {
+            log.info("begin reset metadata");
             try {
                 onMetadataReset = true;
                 if (listener != null) {

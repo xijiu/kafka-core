@@ -21,6 +21,7 @@ import org.apache.kafka.clients.ClientResponse;
 import org.apache.kafka.clients.KafkaClient;
 import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.clients.RequestCompletionHandler;
+import org.apache.kafka.common.ClusterChangeHandler;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.DisconnectException;
@@ -78,6 +79,7 @@ public class ConsumerNetworkClient implements Closeable {
     // this flag allows the client to be safely woken up without waiting on the lock above. It is
     // atomic to avoid the need to acquire the lock above in order to enable it concurrently.
     private final AtomicBoolean wakeup = new AtomicBoolean(false);
+    private final ClusterChangeHandler clusterChangeHandler;
 
     public ConsumerNetworkClient(LogContext logContext,
                                  KafkaClient client,
@@ -86,6 +88,17 @@ public class ConsumerNetworkClient implements Closeable {
                                  long retryBackoffMs,
                                  int requestTimeoutMs,
                                  int maxPollTimeoutMs) {
+        this(logContext, client, metadata, time, retryBackoffMs, requestTimeoutMs, maxPollTimeoutMs, null);
+    }
+
+    public ConsumerNetworkClient(LogContext logContext,
+                                 KafkaClient client,
+                                 Metadata metadata,
+                                 Time time,
+                                 long retryBackoffMs,
+                                 int requestTimeoutMs,
+                                 int maxPollTimeoutMs,
+                                 ClusterChangeHandler clusterChangeHandler) {
         this.log = logContext.logger(ConsumerNetworkClient.class);
         this.client = client;
         this.metadata = metadata;
@@ -93,6 +106,7 @@ public class ConsumerNetworkClient implements Closeable {
         this.retryBackoffMs = retryBackoffMs;
         this.maxPollTimeoutMs = Math.min(maxPollTimeoutMs, MAX_POLL_TIMEOUT_MS);
         this.requestTimeoutMs = requestTimeoutMs;
+        this.clusterChangeHandler = clusterChangeHandler;
     }
 
     public int defaultRequestTimeoutMs() {
@@ -161,9 +175,16 @@ public class ConsumerNetworkClient implements Closeable {
     public boolean awaitMetadataUpdate(Timer timer) {
         int version = this.metadata.requestUpdate();
         do {
+            if (isAllNodeCrashed()) {
+                return false;
+            }
             poll(timer);
         } while (this.metadata.updateVersion() == version && timer.notExpired());
         return this.metadata.updateVersion() > version;
+    }
+
+    public boolean isAllNodeCrashed() {
+        return clusterChangeHandler != null && clusterChangeHandler.allNodeCrashed();
     }
 
     /**
@@ -192,6 +213,8 @@ public class ConsumerNetworkClient implements Closeable {
     }
 
     /**
+     * 这个方法只用在了测试用例中，暂时忽略其集群切换的case
+     *
      * Block indefinitely until the given request future has finished.
      * @param future The request future to await.
      * @throws WakeupException if {@link #wakeup()} is called from another thread
@@ -212,6 +235,9 @@ public class ConsumerNetworkClient implements Closeable {
      */
     public boolean poll(RequestFuture<?> future, Timer timer) {
         do {
+            if (isAllNodeCrashed()) {
+                return false;
+            }
             poll(timer, future);
         } while (!future.isDone() && timer.notExpired());
         return future.isDone();
@@ -335,6 +361,9 @@ public class ConsumerNetworkClient implements Closeable {
      */
     public boolean awaitPendingRequests(Node node, Timer timer) {
         while (hasPendingRequests(node) && timer.notExpired()) {
+            if (isAllNodeCrashed()) {
+                return false;
+            }
             poll(timer);
         }
         return !hasPendingRequests(node);
