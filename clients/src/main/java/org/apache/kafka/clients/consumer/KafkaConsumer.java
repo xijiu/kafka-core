@@ -994,7 +994,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
                 // if federation mode enable, then sync metadata and add topic prefix
                 if (clusterChangeHandler.isFederationMode()) {
-                    clusterChangeHandler.ensureSyncMetadata();
                     topics = clusterChangeHandler.appendFederationPrefix(new HashSet<>(topics));
                     log.info("federation mode enable, change subscribed topic(s): {}", Utils.join(topics, ", "));
                 }
@@ -1148,8 +1147,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 }
 
                 if (clusterChangeHandler.isFederationMode()) {
-                    // 确保至少更新一次元数据
-                    clusterChangeHandler.ensureSyncMetadata();
                     // transfer user partition to real partition
                     Collection<TopicPartition> userPartitions = partitions;
                     partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);

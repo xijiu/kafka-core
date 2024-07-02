@@ -765,7 +765,9 @@ public class NetworkClient implements KafkaClient {
         Node foundCanConnect = null;
         Node foundReady = null;
 
-        int offset = this.randOffset.nextInt(nodes.size());
+        boolean endpointInit = isEndpointInit(nodes);
+        // 如果是初始化，那么就从0开始亲和，否则选取一个随机数开始遍历
+        int offset = endpointInit ? 0 : this.randOffset.nextInt(nodes.size());
         for (int i = 0; i < nodes.size(); i++) {
             int idx = (offset + i) % nodes.size();
             Node node = nodes.get(idx);
@@ -809,6 +811,21 @@ public class NetworkClient implements KafkaClient {
             log.trace("Least loaded node selection failed to find an available node");
             return null;
         }
+    }
+
+    /**
+     * 是否为endpoint接入点刚刚初始化，只要有一个节点的id是小于0的，那么就认为是刚刚初始化
+     *
+     * @param nodes 目标节点
+     * @return  是否刚刚初始化
+     */
+    private boolean isEndpointInit(List<Node> nodes) {
+        for (Node node : nodes) {
+            if (node.id() < 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static AbstractResponse parseResponse(ByteBuffer responseBuffer, RequestHeader requestHeader) {
