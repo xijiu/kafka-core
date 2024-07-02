@@ -42,7 +42,7 @@ public class ConsumerAssignTest1 {
         List<String> topicList = new ArrayList<>(Arrays.asList(topic.split(",")));
         System.out.println("topicList is: " + topicList);
 
-        TopicPartition topicPartition = new TopicPartition(topic, 0);
+        TopicPartition topicPartition = new TopicPartition(topic, 1);
         kafkaConsumer.assign(Collections.singletonList(topicPartition));
         kafkaConsumer.seek(topicPartition, 0);
 

@@ -1,19 +1,26 @@
 package org.apache.kafka.common;
 
+import org.apache.kafka.clients.ClientResponse;
 import org.apache.kafka.clients.ClientUtils;
 import org.apache.kafka.clients.Metadata;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.clients.consumer.internals.ConsumerNetworkClient;
+import org.apache.kafka.clients.consumer.internals.RequestFuture;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.internals.Topic;
 import org.apache.kafka.common.protocol.types.RawTaggedField;
+import org.apache.kafka.common.requests.MetadataRequest;
 import org.apache.kafka.common.requests.MetadataResponse;
 import org.apache.kafka.common.utils.LogContext;
+import org.apache.kafka.common.utils.Time;
+import org.apache.kafka.common.utils.Timer;
 import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -39,8 +46,11 @@ public class ClusterChangeHandler {
     private final boolean enable;
     private volatile String federationLocalClusterAlias;
     private volatile String federationRemoteClusterAlias;
-    private volatile int federationSeq;
-    private long epoch = 0;
+    private volatile int federationSeq = -1;
+    private volatile long epoch = 0;
+    private ConsumerNetworkClient consumerNetworkClient = null;
+    private final Time time = Time.SYSTEM;
+    private long lastPrintLogTimestamp = -1L;
     private static final Set<String> innerTopics = Collections.unmodifiableSet(
             new HashSet<>(Arrays.asList(Topic.GROUP_METADATA_TOPIC_NAME, Topic.TRANSACTION_STATE_TOPIC_NAME)));
 
@@ -61,21 +71,30 @@ public class ClusterChangeHandler {
         log = null;
     }
 
+    public void initConsumerNetworkClient(ConsumerNetworkClient consumerNetworkClient) {
+        this.consumerNetworkClient = consumerNetworkClient;
+    }
+
     public static void markMM2() {
         isMM2 = true;
     }
 
 
-    public synchronized void resetFederationAlias(MetadataResponse response) {
+    public synchronized boolean resetFederationAlias(MetadataResponse response) {
         if (!isFederationMode()) {
-            return;
+            return false;
         }
         if (response == null) {
-            return;
+            return false;
+        }
+        // 如果当前已经设置了federationSeq，那么不需要重复设置，只有在集群切换时才允许再次修改
+        if (federationSeq != -1) {
+            return false;
         }
         List<RawTaggedField> rawTaggedFields = response.data().unknownTaggedFields();
         if (rawTaggedFields == null || rawTaggedFields.isEmpty()) {
-            return;
+            log.warn("somethings error, metadata request raw tagged empty");
+            return false;
         }
         String local = new String(rawTaggedFields.get(0).data(), StandardCharsets.UTF_8);
         String remote = new String(rawTaggedFields.get(1).data(), StandardCharsets.UTF_8);
@@ -85,6 +104,11 @@ public class ClusterChangeHandler {
         federationSeq = buffer.getInt();
         log.info("federation local cluster {}, remote cluster {}, cluster seq {}",
                 federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
+        return true;
+    }
+
+    public long epoch() {
+        return epoch;
     }
 
     public boolean isFederationMode() {
@@ -126,7 +150,8 @@ public class ClusterChangeHandler {
             return false;
         }
         int totalNodeNum = metadata.fetch().nodes().size();
-        boolean allCrashed = disconnectNodes.size() == totalNodeNum;
+        int disconnectSize = disconnectNodes.size();
+        boolean allCrashed = disconnectSize > 0 && disconnectSize == totalNodeNum;
         if (allCrashed) {
             log.info("all nodes crashed, total node num {}, crash num {}", totalNodeNum, disconnectNodes.size());
         }
@@ -143,14 +168,13 @@ public class ClusterChangeHandler {
             return;
         }
         disconnectNodes.remove(nodeId);
-        System.out.println("for test ::: markNodeConnection, nodeId " + nodeId);
         log.info("node {} marked connect, all disconnect nodes are {}", nodeId, disconnectNodes);
     }
 
     /**
      * 当前方法非线程安全，不过当前方法只会被producer的Sender线程调用，因此保证了线程安全
      */
-    public void maybeResetMetadata() {
+    public synchronized void maybeResetMetadata() {
         maybeResetMetadata(null);
     }
 
@@ -159,25 +183,19 @@ public class ClusterChangeHandler {
      *
      * @param listener  变更元数据的监听器
      */
-    public void maybeResetMetadata(ClusterChangeListener listener) {
+    public synchronized void maybeResetMetadata(ClusterChangeListener listener) {
         if (!isFederationMode()) {
             return;
         }
 
-        int totalNodeNum = metadata.fetch().nodes().size();
-        if (totalNodeNum == disconnectNodes.size()) {
+        if (allNodeCrashed()) {
             log.info("begin reset metadata");
             try {
                 onMetadataReset = true;
                 if (listener != null) {
                     listener.beforeChange();
                 }
-                disconnectNodes.clear();
-                allNodesDisconnectStartTime = -1;
-                federationLocalClusterAlias = null;
-                federationRemoteClusterAlias = null;
                 doResetMetadata();
-                epoch++;
                 if (listener != null) {
                     listener.afterChange();
                 }
@@ -191,6 +209,71 @@ public class ClusterChangeHandler {
         if (!isFederationMode()) {
             return;
         }
+        boolean switchSucceed = false;
+        while (!switchSucceed) {
+            // 标记位重置
+            flagFieldReset();
+            // 修改接入点
+            alterEndpoint();
+            // 真正同步元数据
+            switchSucceed = syncMetadata();
+        }
+        epoch++;
+    }
+
+    private void flagFieldReset() {
+        disconnectNodes.clear();
+        allNodesDisconnectStartTime = -1;
+        federationLocalClusterAlias = null;
+        federationRemoteClusterAlias = null;
+        federationSeq = -1;
+    }
+
+    private boolean syncMetadata() {
+        // 这种情况是producer修改元数据的case，直接返回
+        if (consumerNetworkClient == null) {
+            return true;
+        }
+        Node node = consumerNetworkClient.leastLoadedNode();
+        if (node == null) {
+            log.warn("prepare switch cluster, but we can not find usable node, will retry, endpoint {}",
+                    config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
+            return false;
+        }
+        RequestFuture<ClientResponse> future = consumerNetworkClient.send(node, MetadataRequest.Builder.allTopics());
+        boolean pollSuccess = consumerNetworkClient.poll(future, time.timer(Duration.ofSeconds(3)));
+
+        if (pollSuccess && future.succeeded()) {
+            MetadataResponse metadataResponse = (MetadataResponse) future.value().responseBody();
+            return resetFederationAlias(metadataResponse);
+        } else {
+            log.warn("sync metadata failed, pollSuccess {}, future {}", pollSuccess, future);
+            return false;
+        }
+    }
+
+    public void ensureSyncMetadata() {
+        if (!isFederationMode()) {
+            return;
+        }
+        boolean syncSucceed = false;
+        while (!syncSucceed) {
+            if (federationSeq != -1) {
+                return;
+            }
+            if (allNodeCrashed()) {
+                doResetMetadata();
+                syncSucceed = true;
+            } else {
+                syncSucceed = syncMetadata();
+            }
+        }
+    }
+
+    /**
+     * 仅仅修改Endpoint接入点，不会真正修改元数据
+     */
+    private void alterEndpoint() {
         List<Node> nodes = metadata.fetch().nodes();
         List<InetSocketAddress> addresses = ClientUtils.parseAndValidateAddresses(
                 config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG),
@@ -204,7 +287,6 @@ public class ClusterChangeHandler {
         if (oldNodeAndPort.length() > 0) {
             oldNodeAndPort.deleteCharAt(oldNodeAndPort.length() - 1);
         }
-        System.out.printf("for test ::: reset bootstrap metadata, old cluster endpoints: %s, new cluster endpoints %s%n", oldNodeAndPort, config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
         log.info("reset bootstrap metadata, old cluster endpoints: {}, new cluster endpoints {}",
                 oldNodeAndPort, config.getList(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
     }
@@ -442,7 +524,7 @@ public class ClusterChangeHandler {
             return topic;
         }
         if (federationRemoteClusterAlias == null || federationRemoteClusterAlias.isEmpty()) {
-            return topic;
+            throw new RuntimeException("federation remote cluster alias is empty");
         }
         return federationRemoteClusterAlias + "." + topic;
     }
@@ -457,6 +539,18 @@ public class ClusterChangeHandler {
 
     public boolean isInnerTopic(String topic) {
         return topic.startsWith("mm2-") || topic.equals("heartbeats") || innerTopics.contains(topic);
+    }
+
+    /**
+     * 打印当前连接的集群信息，只会被main线程调用，最多每隔1分钟打印一次
+     */
+    public void printCurrentClusterInfo() {
+        long now = System.currentTimeMillis();
+        if (lastPrintLogTimestamp == -1 || (now - lastPrintLogTimestamp) > 60_000) {
+            lastPrintLogTimestamp = now;
+            log.info("federation local cluster {}, remote cluster {}, cluster seq {}",
+                    federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
+        }
     }
 
 

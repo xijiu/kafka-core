@@ -777,6 +777,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     config.getInt(ConsumerConfig.REQUEST_TIMEOUT_MS_CONFIG),
                     heartbeatIntervalMs,
                     clusterChangeHandler); //Will avoid blocking an extended period of time to prevent heartbeat thread starvation
+            clusterChangeHandler.initConsumerNetworkClient(client);
 
 //            this.assignors = getAssignorInstances(config.getList(ConsumerConfig.PARTITION_ASSIGNMENT_STRATEGY_CONFIG),
 //                    config.originals(Collections.singletonMap(ConsumerConfig.CLIENT_ID_CONFIG, clientId)));
@@ -993,7 +994,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
 
                 // if federation mode enable, then sync metadata and add topic prefix
                 if (clusterChangeHandler.isFederationMode()) {
-                    syncMetadata();
+                    clusterChangeHandler.ensureSyncMetadata();
                     topics = clusterChangeHandler.appendFederationPrefix(new HashSet<>(topics));
                     log.info("federation mode enable, change subscribed topic(s): {}", Utils.join(topics, ", "));
                 }
@@ -1147,7 +1148,8 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 }
 
                 if (clusterChangeHandler.isFederationMode()) {
-                    syncMetadata();
+                    // 确保至少更新一次元数据
+                    clusterChangeHandler.ensureSyncMetadata();
                     // transfer user partition to real partition
                     Collection<TopicPartition> userPartitions = partitions;
                     partitions = clusterChangeHandler.transUserToRealTopicPartition(partitions);
@@ -1167,15 +1169,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
             }
         } finally {
             release();
-        }
-    }
-
-    /**
-     * 同步元数据，如果拿不到元数据，将会一直处于等待状态
-     */
-    private void syncMetadata() {
-        while (!updateAssignmentMetadataIfNeeded(time.timer(Long.MAX_VALUE), true)) {
-            log.warn("Still waiting for metadata");
         }
     }
 
@@ -1314,10 +1307,12 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
     }
 
     private void maybeChangeCluster() {
-        System.out.println("for test ::: maybeChangeCluster maybeChangeCluster !!!");
         if (!clusterChangeHandler.isFederationMode()) {
             return;
         }
+        // 打印一下当前连接集群的信息
+        clusterChangeHandler.printCurrentClusterInfo();
+
         if (!clusterChangeHandler.allNodeCrashed()) {
             return;
         }
@@ -1383,10 +1378,10 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                     // 旧连接是target，新连接是source。那么只需要重新seek一下即可
                     if (!oldConnectSource && newConnectSource) {
                         subscriptions.clearSourcePosition(newAssignedPartition);
-                        seek(newAssignedPartition, oldAssignPositionBean.sourcePosition.offset);
+                        seek(userPartition, oldAssignPositionBean.sourcePosition.offset);
 
-                        log.info("assign mode, execute re seek position, tp {}, new position {}",
-                                newAssignedPartition, oldAssignPositionBean.sourcePosition.offset);
+                        log.info("assign mode, execute reset seek position, user tp {}, real tp {}, new position {}",
+                                userPartition, newAssignedPartition, oldAssignPositionBean.sourcePosition.offset);
                     }
                 }
             }
@@ -2259,7 +2254,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
      */
     @Override
     public Map<String, List<PartitionInfo>> listTopics(Duration timeout) {
-        System.out.println("456");
         acquireAndEnsureOpen();
         try {
             if (!clusterChangeHandler.isFederationMode()) {

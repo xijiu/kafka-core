@@ -1032,8 +1032,6 @@ class GroupCoordinator(val brokerId: Int,
         targetOffset = sourceOffset
       }
 
-      logger.info(s"for test ::: ccccccc topicPartition $topicPartition, sourceOffset $sourceOffset, targetOffset $targetOffset")
-
       validPartitionMap.put(topicPartition, OffsetAndMetadata(
         offset = targetOffset,
         leaderEpoch = offsetAndMetadata.leaderEpoch,

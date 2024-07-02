@@ -322,7 +322,6 @@ public class MirrorCheckpointTask extends SourceTask {
                 continue;
             }
 
-            System.out.println("for test ::: woccccccccccc!!!!!, offsetToSync " + offsetToSync);
             syncGroupOffset(consumerGroupId, offsetToSync, 10);
 
             offsetToSyncAll.put(consumerGroupId, offsetToSync);
