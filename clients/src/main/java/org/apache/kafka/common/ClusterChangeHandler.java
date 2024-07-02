@@ -84,6 +84,9 @@ public class ClusterChangeHandler {
         if (!isFederationMode()) {
             return false;
         }
+        // 打印一下当前连接集群的详情
+        printCurrentClusterInfo();
+
         if (response == null) {
             return false;
         }
@@ -102,7 +105,7 @@ public class ClusterChangeHandler {
         federationLocalClusterAlias = local;
         federationRemoteClusterAlias = remote;
         federationSeq = buffer.getInt();
-        log.info("federation local cluster {}, remote cluster {}, cluster seq {}",
+        log.info("switch federation local cluster {}, remote cluster {}, cluster seq {}",
                 federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
         return true;
     }
@@ -252,6 +255,9 @@ public class ClusterChangeHandler {
         }
     }
 
+    /**
+     * 确保同步集群的metadata数据，方法会阻塞
+     */
     public void ensureSyncMetadata() {
         if (!isFederationMode()) {
             return;
@@ -500,7 +506,7 @@ public class ClusterChangeHandler {
         }
     }
 
-    public <V> Map<TopicPartition, V>  transUserToRealTopicPartition(Map<TopicPartition, V> partitionMap) {
+    public <V> Map<TopicPartition, V> transUserToRealTopicPartition(Map<TopicPartition, V> partitionMap) {
         if (!isFederationMode()) {
             return partitionMap;
         }
@@ -544,11 +550,11 @@ public class ClusterChangeHandler {
     /**
      * 打印当前连接的集群信息，只会被main线程调用，最多每隔1分钟打印一次
      */
-    public void printCurrentClusterInfo() {
+    private void printCurrentClusterInfo() {
         long now = System.currentTimeMillis();
         if (lastPrintLogTimestamp == -1 || (now - lastPrintLogTimestamp) > 60_000) {
             lastPrintLogTimestamp = now;
-            log.info("federation local cluster {}, remote cluster {}, cluster seq {}",
+            log.info("current federation local cluster {}, remote cluster {}, cluster seq {}",
                     federationLocalClusterAlias, federationRemoteClusterAlias, federationSeq);
         }
     }

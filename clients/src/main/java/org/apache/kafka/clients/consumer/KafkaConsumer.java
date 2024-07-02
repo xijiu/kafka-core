@@ -1310,9 +1310,6 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
         if (!clusterChangeHandler.isFederationMode()) {
             return;
         }
-        // 打印一下当前连接集群的信息
-        clusterChangeHandler.printCurrentClusterInfo();
-
         if (!clusterChangeHandler.allNodeCrashed()) {
             return;
         }

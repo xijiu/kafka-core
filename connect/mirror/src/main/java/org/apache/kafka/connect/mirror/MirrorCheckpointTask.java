@@ -267,14 +267,11 @@ public class MirrorCheckpointTask extends SourceTask {
 
     Map<String, Map<TopicPartition, OffsetAndMetadata>> syncGroupOffset() {
         boolean groupEmpty = checkpointsPerConsumerGroup.isEmpty();
-        System.out.println("for test ::: checkpointsPerConsumerGroup is " + checkpointsPerConsumerGroup);
-        System.out.println("for test ::: idleConsumerGroupsOffset is " + idleConsumerGroupsOffset);
 
         Map<String, Map<TopicPartition, OffsetAndMetadata>> offsetToSyncAll = new HashMap<>();
 
         // first, sync offsets for the idle consumers at target
         Map<String, Map<TopicPartition, OffsetAndMetadata>> convertedUpstreamOffsetMap = getConvertedUpstreamOffset();
-        log.info("for test ::: prepare sync group offset, source offset {}, target offset {}", convertedUpstreamOffsetMap, targetTotalConsumerGroupsOffset);
         Iterator<Entry<String, Map<TopicPartition, OffsetAndMetadata>>> iterator = convertedUpstreamOffsetMap.entrySet().iterator();
         while (iterator.hasNext()) {
             Entry<String, Map<TopicPartition, OffsetAndMetadata>> group = iterator.next();
@@ -286,7 +283,6 @@ public class MirrorCheckpointTask extends SourceTask {
             Map<TopicPartition, OffsetAndMetadata> offsetToSync = new HashMap<>();
             Map<TopicPartition, OffsetAndMetadata> targetConsumerOffset = targetTotalConsumerGroupsOffset.get(consumerGroupId);
             if (targetConsumerOffset == null) {
-                System.out.println("for test ::: targetConsumerOffset == null is true");
                 // this is a new consumer, just sync the offset to target
                 syncGroupOffset(consumerGroupId, convertedUpstreamOffset, 10);
                 offsetToSyncAll.put(consumerGroupId, convertedUpstreamOffset);
@@ -317,7 +313,6 @@ public class MirrorCheckpointTask extends SourceTask {
             }
 
             if (offsetToSync.size() == 0) {
-                System.out.println("for test ::: shenmeqingkuang");
                 log.trace("skip syncing the offset for consumer group: {}", consumerGroupId);
                 continue;
             }
