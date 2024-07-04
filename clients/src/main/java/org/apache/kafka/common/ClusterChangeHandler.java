@@ -3,7 +3,6 @@ package org.apache.kafka.common;
 import org.apache.kafka.clients.ClientResponse;
 import org.apache.kafka.clients.ClientUtils;
 import org.apache.kafka.clients.Metadata;
-import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.consumer.internals.ConsumerNetworkClient;
 import org.apache.kafka.clients.consumer.internals.RequestFuture;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -14,7 +13,6 @@ import org.apache.kafka.common.requests.MetadataRequest;
 import org.apache.kafka.common.requests.MetadataResponse;
 import org.apache.kafka.common.utils.LogContext;
 import org.apache.kafka.common.utils.Time;
-import org.apache.kafka.common.utils.Timer;
 import org.slf4j.Logger;
 
 import java.net.InetSocketAddress;
@@ -534,10 +532,16 @@ public class ClusterChangeHandler {
             return topic;
         }
         ensureSyncMetadata();
+        if (isRemoteTopic(topic)) {
+            return topic;
+        }
         return federationRemoteClusterAlias + "." + topic;
     }
 
-    private String toLocalTopic(String remoteTopic) {
+    public String toLocalTopic(String remoteTopic) {
+        if (!isFederationMode()) {
+            return remoteTopic;
+        }
         ensureSyncMetadata();
         String prefix = federationRemoteClusterAlias + ".";
         if (remoteTopic.startsWith(prefix)) {
@@ -548,6 +552,24 @@ public class ClusterChangeHandler {
 
     public boolean isInnerTopic(String topic) {
         return topic.startsWith("mm2-") || topic.equals("heartbeats") || innerTopics.contains(topic);
+    }
+
+    /**
+     * 判断目标TP是本地集群中的，还是同步的远端集群的
+     *
+     * @param topicPartition    目标TP
+     * @return  是否为本地集群原生的
+     */
+    public boolean isLocalTopicPartition(TopicPartition topicPartition) {
+        if (!isFederationMode()) {
+            return true;
+        }
+        ensureSyncMetadata();
+        if (federationSeq == 1) {
+            return topicPartition.partition() % 2 == 0;
+        } else {
+            return topicPartition.partition() % 2 == 1;
+        }
     }
 
     /**
