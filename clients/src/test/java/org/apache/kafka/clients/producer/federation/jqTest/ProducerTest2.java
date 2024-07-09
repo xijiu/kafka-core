@@ -23,7 +23,7 @@ public class ProducerTest2 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest2 producerTest2 = new ProducerTest2("127.0.0.1:9093", "single-partition-topic", 1);
+        ProducerTest2 producerTest2 = new ProducerTest2("127.0.0.1:9093", "three-partition-topic", 3);
         producerTest2.produce();
     }
 
@@ -59,7 +59,7 @@ public class ProducerTest2 {
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
-        props.put(ProducerConfig.LINGER_MS_CONFIG, "300");
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "50");
         props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
 //        ConsumerPerformanceTest.addSASL(props);
         return props;

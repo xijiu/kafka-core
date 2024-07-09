@@ -3,7 +3,9 @@ package org.apache.kafka.clients.consumer.federation.jqTest;
 import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.common.Common;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.record.MM2;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.utils.ByteUtils;
 
 import java.time.Duration;
 import java.util.*;
@@ -20,7 +22,7 @@ public class ConsumerSubscribeTest1 {
     }
 
     public static void main(String[] args) {
-        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "single-partition-topic");
+        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "three-partition-topic");
         consumerSubscribeTest1.consume();
     }
 
@@ -48,9 +50,14 @@ public class ConsumerSubscribeTest1 {
             for (ConsumerRecord<String, String> record : records) {
                 String realPartition = getRealPartition(bootstrapConfig, record.partition());
                 System.out.printf("消费kafka1集群上的消息：message body: %s, topic: %s, partition: %s, offset: %d \n", record.value(), record.topic(), realPartition, record.offset());
+                record.headers().forEach(header -> {
+                    if (header.key().equals(MM2.sourceOffsetHeaderKey)) {
+                        System.out.println("source offset is: " + ByteUtils.bytesToLong(header.value()));
+                    }
+                });
             }
             kafkaConsumer.commitSync();
-            Common.sleepSecond(4);
+            Common.sleepSecond(2);
             System.out.println("current subscription topics are: " + kafkaConsumer.subscription());
         }
     }
@@ -77,8 +84,8 @@ public class ConsumerSubscribeTest1 {
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "6");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "2000");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "40960");
         props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-192.168.1.1-affinity");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");

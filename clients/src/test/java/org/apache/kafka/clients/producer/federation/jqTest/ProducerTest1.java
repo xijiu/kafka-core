@@ -1,15 +1,12 @@
 package org.apache.kafka.clients.producer.federation.jqTest;
 
 import org.apache.kafka.clients.producer.*;
-import org.apache.kafka.common.serialization.StringSerializer;
+import org.apache.kafka.common.serialization.*;
 
-import java.nio.ByteBuffer;
-import java.util.Date;
-import java.util.Properties;
-import java.util.Timer;
-import java.util.TimerTask;
-import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.nio.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
 
 public class ProducerTest1 {
     private final String bootstrapConfig;
@@ -23,7 +20,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 producerTest1 = new ProducerTest1("127.0.0.1:9092", "single-partition-topic", 1);
+        ProducerTest1 producerTest1 = new ProducerTest1("127.0.0.1:9092", "three-partition-topic", 3);
         producerTest1.produce();
     }
 
@@ -58,7 +55,7 @@ public class ProducerTest1 {
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
-        props.put(ProducerConfig.LINGER_MS_CONFIG, "300");
+        props.put(ProducerConfig.LINGER_MS_CONFIG, "50");
         props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
 //        ConsumerPerformanceTest.addSASL(props);
         return props;
