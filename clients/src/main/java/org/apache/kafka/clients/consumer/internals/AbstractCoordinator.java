@@ -309,7 +309,7 @@ public abstract class AbstractCoordinator implements Closeable {
         return findCoordinatorFuture;
     }
 
-    private synchronized void clearFindCoordinatorFuture() {
+    protected synchronized void clearFindCoordinatorFuture() {
         findCoordinatorFuture = null;
     }
 

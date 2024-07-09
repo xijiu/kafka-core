@@ -962,6 +962,9 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
             lookupCoordinator().addListener(new RequestFutureListener<Void>() {
                 @Override
                 public void onSuccess(Void value) {
+                    // 无论成功还是失败，在调用结束后，需要将缓存清空，方便下一次调用。解决2.8.2异步提交位点的社区bug
+                    // https://issues.apache.org/jira/browse/KAFKA-13840
+                    clearFindCoordinatorFuture();
                     pendingAsyncCommits.decrementAndGet();
                     doCommitOffsetsAsync(offsets, callback);
                     client.pollNoWakeup();
@@ -969,6 +972,7 @@ public final class ConsumerCoordinator extends AbstractCoordinator {
 
                 @Override
                 public void onFailure(RuntimeException e) {
+                    clearFindCoordinatorFuture();
                     pendingAsyncCommits.decrementAndGet();
                     completedOffsetCommits.add(new OffsetCommitCompletion(callback, offsets,
                             new RetriableCommitFailedException(e), clusterChangeHandler));
