@@ -315,12 +315,24 @@ class KafkaApis(val requestChannel: RequestChannel,
           GroupMetadataManager.MM2SyncGroupOffset = true
         }
       }
+
       override def afterStateChange(oldState: ClusterState, newState: ClusterState): Unit = {
-        if (newState == ClusterState.FEDERATION_DISASTER && oldState == ClusterState.FEDERATION_STABLE) {
+        def needInitiateRebalance(): Boolean = {
+          // 集群状态由稳定变为灾难状态时，需要重平衡
+          if (newState == ClusterState.FEDERATION_DISASTER && oldState == ClusterState.FEDERATION_STABLE) {
+            return true
+          }
+          // 集群状态由灾难状态开始建联时，需要重平衡
+          if (newState == ClusterState.FEDERATION_CONNECTING && oldState == ClusterState.FEDERATION_DISASTER) {
+            return true
+          }
+          false
+        }
+        if (needInitiateRebalance()) {
           val groups = groupCoordinator.groupManager.currentGroups
           for (group <- groups) {
             val currentGroupMetadata = groupCoordinator.groupManager.getGroup(group.groupId).get
-            groupCoordinator.maybePrepareRebalance(currentGroupMetadata, "the other cluster went down, trigger rebalance", null)
+            groupCoordinator.maybePrepareRebalance(currentGroupMetadata, "federation cluster state changed, trigger rebalance", null)
           }
         }
       }

@@ -38,8 +38,8 @@ import static org.apache.kafka.metadata.ClusterState.FEDERATION_DISASTER;
  * 集群状态管理器
  */
 public class ClusterStateManager {
-    private static LogContext logContext = new LogContext(String.format("[Controller %d] ", 1));
-    private static Logger log = logContext.logger(ClusterStateManager.class);
+    private static final LogContext logContext = new LogContext(String.format("[Controller %d] ", 1));
+    private static final Logger log = logContext.logger(ClusterStateManager.class);
     private static volatile ClusterState currentClusterState = INIT;
     private static final Map<ClusterState, Set<ClusterState>> NEXT_STATE_MAP = new HashMap<>();
     private static int controllerEpoch = -1;

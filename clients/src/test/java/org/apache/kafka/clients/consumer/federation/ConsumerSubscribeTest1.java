@@ -1,21 +1,12 @@
 package org.apache.kafka.clients.consumer.federation;
 
-import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.clients.consumer.ConsumerRecords;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.consumer.*;
 import org.apache.kafka.common.Common;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.Date;
-import java.util.List;
-import java.util.Properties;
+import java.util.*;
 
 public class ConsumerSubscribeTest1 {
 
@@ -26,6 +17,7 @@ public class ConsumerSubscribeTest1 {
         this.bootstrapConfig = bootstrapConfig;
         this.topic = topic;
     }
+
     public static void main(String[] args) {
         ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("127.0.0.1:9092", "topicG");
         consumerSubscribeTest1.consume();
@@ -39,6 +31,7 @@ public class ConsumerSubscribeTest1 {
             public void onPartitionsRevoked(Collection<TopicPartition> partitions) {
                 System.out.println("rebalance occurs ==> onPartitionsRevoked, partitions are " + partitions);
             }
+
             @Override
             public void onPartitionsAssigned(Collection<TopicPartition> partitions) {
                 System.out.println("rebalance occurs ==> onPartitionsAssigned, partitions are " + partitions);

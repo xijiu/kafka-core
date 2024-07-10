@@ -105,7 +105,7 @@ object Kafka extends Logging {
         if (ToolsUtils.isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster1")
+          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster111")
         }
         if (ToolsUtils.isDeveloperJmc) {
           serverProps.setProperty("kafka.logs.dir", "/Users/hao/dumps/kafka/__cluster1")
@@ -137,7 +137,6 @@ object Kafka extends Logging {
         }
       })
 
-      println("yooooooooo")
       try server.startup()
       catch {
         case _: Throwable =>
