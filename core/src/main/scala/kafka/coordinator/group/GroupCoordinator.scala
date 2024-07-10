@@ -621,7 +621,9 @@ class GroupCoordinator(val brokerId: Int,
               var assignment: Map[String, Array[Byte]] = null
               var missing: Set[String] = null
               // fill any missing members with an empty assignment
-              if (protocolType.get.equals("consumer") && group.getFederationGroupAssignment() != null
+              if (KafkaConfig.FederationOriginMode
+                && protocolType.get.equals("consumer")
+                && group.getFederationGroupAssignment() != null
                 && ClusterStateManager.isStableState) {
                 val federationAssignment = group.getFederationGroupAssignment()
                 missing = group.allMembers.diff(federationAssignment.keySet)
