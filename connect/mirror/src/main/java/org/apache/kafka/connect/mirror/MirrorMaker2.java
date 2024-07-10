@@ -289,6 +289,11 @@ public class MirrorMaker2 {
         return userName.equals("sean");
     }
 
+    private static boolean isDeveloperJmc() {
+        String userName = System.getProperty("user.name").toLowerCase();
+        return userName.equals("hao");
+    }
+
     public static void main(String[] args) {
         args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
 
@@ -296,6 +301,8 @@ public class MirrorMaker2 {
             args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
             if (isDeveloperSean()) {
                 args = new String[]{"/Users/sean/Documents/cecloud/kafka/kafka-core/config/mm2.properties"};
+            } else if (isDeveloperJmc()) {
+                args = new String[]{"/Users/hao/repo/kafka-core/config/mm2.properties"};
             }
         }
 

@@ -80,6 +80,12 @@ object ToolsUtils {
     userName == "sean"
   }
 
+  def isDeveloperJmc: Boolean = {
+    val userName = System.getProperty("user.name").toLowerCase
+    println(userName)
+    userName == "hao"
+  }
+
   def loadLog4jConfigurations(log4jFilePath: String, kafkaLogDir: String): Unit = {
     var fis: FileInputStream = null
     val log4jProperties = new Properties()
