@@ -89,6 +89,10 @@ object Kafka2 extends Logging {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster2")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
       }
+      if (ToolsUtils.isDeveloperJmc){
+        ToolsUtils.loadLog4jConfigurations("/Users/hao/repo/kafka-core/config/log4j.properties", "/Users/hao/dumps/kafka/__cluster2")
+        newArgs = Array("/Users/hao/repo/kafka-core/config/server.properties")
+      }
     }
 
     try {
@@ -106,6 +110,15 @@ object Kafka2 extends Logging {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")
           serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster112")
+          serverProps.setProperty("listeners", "PLAINTEXT://:9093")
+          serverProps.setProperty("federation.seq", "2")
+          serverProps.setProperty("federation.local.cluster.name", "__cluster2")
+          serverProps.setProperty("federation.remote.cluster.name", "__cluster1")
+        }
+        if (ToolsUtils.isDeveloperJmc) {
+          serverProps.setProperty("kafka.logs.dir", "/Users/hao/dumps/kafka/__cluster2")
+          serverProps.setProperty("log.dirs", "/Users/hao/dumps/kafka/__cluster2")
+          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster2")
           serverProps.setProperty("listeners", "PLAINTEXT://:9093")
           serverProps.setProperty("federation.seq", "2")
           serverProps.setProperty("federation.local.cluster.name", "__cluster2")

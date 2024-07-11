@@ -89,6 +89,10 @@ object Kafka extends Logging {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
       }
+      if (ToolsUtils.isDeveloperJmc){
+        ToolsUtils.loadLog4jConfigurations("/Users/hao/repo/kafka-core/config/log4j.properties", "/Users/hao/dumps/kafka/__cluster2")
+        newArgs = Array("/Users/hao/repo/kafka-core/config/server.properties")
+      }
     }
 
     try {
@@ -102,6 +106,11 @@ object Kafka extends Logging {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster111")
+        }
+        if (ToolsUtils.isDeveloperJmc) {
+          serverProps.setProperty("kafka.logs.dir", "/Users/hao/dumps/kafka/__cluster1")
+          serverProps.setProperty("log.dirs", "/Users/hao/dumps/kafka/__cluster1")
+          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster1")
         }
       }
       println(s"for test ::: serverProps are $serverProps")
