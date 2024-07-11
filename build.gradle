@@ -224,8 +224,8 @@ subprojects {
           // To test locally, replace mavenUrl in ~/.gradle/gradle.properties to file://localhost/tmp/myRepo/
           mavenDeployer {
               beforeDeployment { MavenDeployment deployment -> signing.signPom(deployment) }
-              repository(url: "${mavenUrl}") {
-                  authentication(userName: "${mavenUsername}", password: "${mavenPassword}")
+              repository(url: "https://nexus.cestc.cn/repository/paas-mq-snapshots/") {
+                  authentication(userName: "likangning", password: "")
               }
               afterEvaluate {
                   pom.artifactId = "${archivesBaseName}"
