@@ -1250,11 +1250,29 @@ class Log(@volatile private var _dir: File,
             if (config.messageTimestampType == TimestampType.LOG_APPEND_TIME)
               appendInfo.logAppendTime = now
 
+            def containsSourceOffsetHeader(batch: MutableRecordBatch): Boolean = {
+              val iter = batch.iterator()
+              if (iter.hasNext) {
+                val record = iter.next()
+                if (record != null) {
+                  val headers = record.headers()
+                  if (headers != null && headers.nonEmpty) {
+                    headers.foreach { header =>
+                      if (MM2.sourceOffsetHeaderKey.equals(header.key())) {
+                        return true
+                      }
+                    }
+                  }
+                }
+              }
+              false
+            }
+
             // re-validate message sizes if there's a possibility that they have changed (due to re-compression or message
             // format conversion)
             if (!ignoreRecordSize && validateAndOffsetAssignResult.messageSizeMaybeChanged) {
               validRecords.batches.forEach { batch =>
-                if (batch.sizeInBytes > config.maxMessageSize) {
+                if (!containsSourceOffsetHeader(batch) && batch.sizeInBytes > config.maxMessageSize) {
                   // we record the original message set size instead of the trimmed size
                   // to be consistent with pre-compression bytesRejectedRate recording
                   brokerTopicStats.topicStats(topicPartition.topic).bytesRejectedRate.mark(records.sizeInBytes)
