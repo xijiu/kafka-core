@@ -123,6 +123,8 @@ object Kafka2 extends Logging {
           serverProps.setProperty("federation.seq", "2")
           serverProps.setProperty("federation.local.cluster.name", "__cluster2")
           serverProps.setProperty("federation.remote.cluster.name", "__cluster1")
+          serverProps.setProperty("log.retention.total.bytes", "32212254720")
+          serverProps.setProperty("log.segment.bytes", "1073741824")
         }
       }
       println(s"for test ::: serverProps are $serverProps")

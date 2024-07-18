@@ -106,6 +106,8 @@ object Kafka extends Logging {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")
           serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster111")
+          serverProps.setProperty("log.retention.total.bytes", "32212254720")
+          serverProps.setProperty("log.segment.bytes", "1073741824")
         }
         if (ToolsUtils.isDeveloperJmc) {
           serverProps.setProperty("kafka.logs.dir", "/Users/hao/dumps/kafka/__cluster1")

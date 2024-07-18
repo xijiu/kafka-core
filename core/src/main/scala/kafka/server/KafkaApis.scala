@@ -78,6 +78,7 @@ import org.apache.kafka.controller.ClusterStateManager
 import org.apache.kafka.controller.ClusterStateManager.ClusterStateChangeListener
 import org.apache.kafka.metadata.ClusterState
 import org.apache.kafka.server.authorizer._
+import org.apache.kafka.common.protocol.types.FederationTaggedFieldTag
 
 import java.lang.{Long => JLong}
 import java.nio.ByteBuffer
@@ -565,7 +566,7 @@ class KafkaApis(val requestChannel: RequestChannel,
       }
       sendResponseCallback(errorMap.toMap)
     } else {
-      if (isMM2MarkerMsg(offsetCommitRequest)) {
+      if (KafkaConfig.FederationOriginMode && isMM2MarkerMsg(offsetCommitRequest)) {
         // 尝试标记当前集群启动后，是否从MM2同步完整的group offset，至少一次
         tryMarkMM2SyncGroupOffsetSuccess(offsetCommitRequest.data().unknownTaggedFields())
         sendResponseCallback(Map.empty)
@@ -653,11 +654,12 @@ class KafkaApis(val requestChannel: RequestChannel,
           )
         }
 
+				// this is the one that is really USED
         def isMM2MarkerMsg(offsetCommitRequest: OffsetCommitRequest): Boolean = {
           val tagList = offsetCommitRequest.data().unknownTaggedFields()
           if (tagList != null && tagList.size() > 0) {
             val tagEntry = tagList.get(0)
-            return tagEntry.tag == 10
+            return tagEntry.tag == FederationTaggedFieldTag.OFFSET_COMMIT_IS_MM2_TAG
           }
           false
         }
@@ -675,7 +677,8 @@ class KafkaApis(val requestChannel: RequestChannel,
       }
     }
   }
-
+	
+	// NOTUSED used for offset commit
   private def isMM2MarkerMsg(offsetCommitRequest: OffsetCommitRequest): Boolean = {
     val tagList = offsetCommitRequest.data().unknownTaggedFields()
     if (tagList != null && tagList.size() > 0) {
@@ -685,7 +688,7 @@ class KafkaApis(val requestChannel: RequestChannel,
 
     false
   }
-
+	// NOTUSED
   private def tryMarkMM2SyncGroupOffsetSuccess(rawTaggedList: util.List[RawTaggedField]): Unit = {
     if (!GroupMetadataManager.MM2SyncGroupOffset) {
       if (rawTaggedList != null && rawTaggedList.size() > 0) {
@@ -862,7 +865,7 @@ class KafkaApis(val requestChannel: RequestChannel,
         request.context.listenerName.value))
 
       val taggedFields = fetchRequest.data().unknownTaggedFields()
-      if (taggedFields.size() > 0) {
+      if (KafkaConfig.FederationOriginMode && taggedFields.size() > 0) {
 //        clientMetadata.get.setTagRaw(taggedFields.get(0).tag)
         var findTarget = false
         taggedFields.forEach(rawField => {
@@ -1236,10 +1239,11 @@ class KafkaApis(val requestChannel: RequestChannel,
             def findSourceOffset(): Long = {
               var sourceOffset: Long = -1
               val taggedFields = partition.unknownTaggedFields()
-              if (taggedFields != null) {
-                taggedFields.forEach(tag => {
-                  if (tag.tag() == 1) {
-                    sourceOffset = ByteUtils.bytesToLong(tag.data())
+              // NOTUSED
+              if (KafkaConfig.FederationOriginMode && taggedFields != null) {
+                taggedFields.forEach(taggedField => {
+                  if (taggedField.tag() == FederationTaggedFieldTag.LIST_OFFSETS_TAG) {
+                    sourceOffset = ByteUtils.bytesToLong(taggedField.data())
                   }
                 })
               }
@@ -1451,11 +1455,15 @@ class KafkaApis(val requestChannel: RequestChannel,
       brokers.mkString(","), request.header.correlationId, request.header.clientId))
 
     requestHelper.sendResponseMaybeThrottle(request, requestThrottleMs => {
-      var isOriginClient = false
+      var isOriginClient = true
       if (KafkaConfig.FederationOriginMode) {
         val taggedFields = metadataRequest.data().unknownTaggedFields()
-        if (taggedFields.size() == 0) {
-          isOriginClient = true
+        if (taggedFields != null && taggedFields.size() != 0) {
+          taggedFields.forEach(taggedField => {
+            if (taggedField.tag() == FederationTaggedFieldTag.METADATA_TAG) {
+              isOriginClient = false
+            }
+          })
         }
       }
 
@@ -1822,7 +1830,7 @@ class KafkaApis(val requestChannel: RequestChannel,
   private def isFromMM2(joinGroupRequest: JoinGroupRequest): Boolean = {
     val tagList = joinGroupRequest.data().unknownTaggedFields()
     if (tagList != null && tagList.size() > 0) {
-      if (tagList.get(0).tag() == 1) {
+      if (tagList.get(0).tag() == FederationTaggedFieldTag.JOIN_GROUP_IS_MM2_TAG) {
         return true
       }
     }

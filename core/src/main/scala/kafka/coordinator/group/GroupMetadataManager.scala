@@ -535,7 +535,7 @@ class GroupMetadataManager(brokerId: Int,
                     Optional.empty(), "", Errors.NONE)
                 case Some(offsetAndMetadata) =>
                   // 如果是远端topic，需要将其对应的真实source offset也返回
-                  if (topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
+                  if (KafkaConfig.FederationOriginMode && topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
                     val sourceOffset = logManager.getLog(topicPartition).get.getPureSourceOffsetByTargetOffset(offsetAndMetadata.offset)
                     new PartitionData(offsetAndMetadata.offset,
                       offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE, sourceOffset)
