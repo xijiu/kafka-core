@@ -16,6 +16,7 @@
  */
 package org.apache.kafka.connect.mirror;
 
+import java.util.HashMap;
 import java.util.Map.Entry;
 
 import org.apache.kafka.common.internals.Topic;
@@ -76,6 +77,7 @@ public class MirrorSourceConnector extends SourceConnector {
     private String connectorName;
     private TopicFilter topicFilter;
     private ConfigPropertyFilter configPropertyFilter;
+    private Collection<TopicDescription> knownSourceTopicDescription = Collections.emptyList();
     private List<TopicPartition> knownSourceTopicPartitions = Collections.emptyList();
     private List<TopicPartition> knownTargetTopicPartitions = Collections.emptyList();
     private ReplicationPolicy replicationPolicy;
@@ -196,8 +198,9 @@ public class MirrorSourceConnector extends SourceConnector {
         Set<String> topics = listTopics(sourceAdminClient).stream()
             .filter(this::shouldReplicateTopic)
             .collect(Collectors.toSet());
-        log.info("for test ::: source topics: {}, target cluster port is {}", topics,  sourceAdminClient.describeCluster().controller().get().port());
-        return describeTopics(sourceAdminClient, topics).stream()
+
+        knownSourceTopicDescription = describeTopics(sourceAdminClient, topics);
+        return knownSourceTopicDescription.stream()
             .flatMap(MirrorSourceConnector::expandTopicDescription)
             .collect(Collectors.toList());
     }
@@ -359,13 +362,30 @@ public class MirrorSourceConnector extends SourceConnector {
             return;
         }
 
+        Map<String, TopicDescription> topicDescriptionMap = knownSourceTopicDescription.stream()
+                .collect(Collectors.toMap(TopicDescription::name, topicDescription -> topicDescription));
+
+        // 存储每个topic的副本因子，如果源 replicationFactor >= 2，那么统一使用默认配置2
+        // 如果 replicationFactor < 2，那么使用源topic的配置
+        Map<String, Short> topicAndFactorMap = new HashMap<>();
+        for (String newSourceTopic : newSourceTopics) {
+            TopicDescription topicDescription = topicDescriptionMap.get(newSourceTopic);
+            if (topicDescription != null) {
+                short factor = (short) topicDescription.partitions().get(0).replicas().size();
+                factor = factor > replicationFactor ? (short) replicationFactor : factor;
+                topicAndFactorMap.put(newSourceTopic, factor);
+            } else {
+                topicAndFactorMap.put(newSourceTopic, (short) replicationFactor);
+            }
+        }
+
         Map<String, Config> sourceTopicToConfig = describeTopicConfigs(newSourceTopics);
         Map<String, NewTopic> newTopics = newSourceTopics.stream()
                 .map(sourceTopic -> {
                     String remoteTopic = formatRemoteTopic(sourceTopic);
                     int partitionCount = sourceTopicToPartitionCounts.get(sourceTopic).intValue();
                     Map<String, String> configs = configToMap(sourceTopicToConfig.get(sourceTopic));
-                    return new NewTopic(remoteTopic, partitionCount, (short) replicationFactor)
+                    return new NewTopic(remoteTopic, partitionCount, topicAndFactorMap.get(sourceTopic))
                             .configs(configs);
                 })
                 .collect(Collectors.toMap(NewTopic::name, Function.identity()));
@@ -381,6 +401,7 @@ public class MirrorSourceConnector extends SourceConnector {
                 log.info("Created remote topic {} with {} partitions.", k, newTopics.get(k).numPartitions());
             }
         }));
+        log.info("Create new topics to target cluster, topics info {}", newTopics);
     }
 
     void createNewPartitions(Map<String, NewPartitions> newPartitions) {
