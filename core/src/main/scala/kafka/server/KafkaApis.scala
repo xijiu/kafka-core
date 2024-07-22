@@ -1240,7 +1240,7 @@ class KafkaApis(val requestChannel: RequestChannel,
               var sourceOffset: Long = -1
               val taggedFields = partition.unknownTaggedFields()
               // NOTUSED
-              if (KafkaConfig.FederationOriginMode && taggedFields != null) {
+              if (KafkaConfig.FederationOriginMode && taggedFields.size() != 0) {
                 taggedFields.forEach(taggedField => {
                   if (taggedField.tag() == FederationTaggedFieldTag.LIST_OFFSETS_TAG) {
                     sourceOffset = ByteUtils.bytesToLong(taggedField.data())
@@ -1458,7 +1458,7 @@ class KafkaApis(val requestChannel: RequestChannel,
       var isOriginClient = true
       if (KafkaConfig.FederationOriginMode) {
         val taggedFields = metadataRequest.data().unknownTaggedFields()
-        if (taggedFields != null && taggedFields.size() != 0) {
+        if (taggedFields.size() != 0) {
           taggedFields.forEach(taggedField => {
             if (taggedField.tag() == FederationTaggedFieldTag.METADATA_TAG) {
               isOriginClient = false

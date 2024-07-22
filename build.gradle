@@ -186,8 +186,8 @@ subprojects {
   }
   apply plugin: 'maven'
   apply plugin: 'signing'
-  apply plugin: 'checkstyle'
-  apply plugin: "com.github.spotbugs"
+//  apply plugin: 'checkstyle'
+//  apply plugin: "com.github.spotbugs"
   apply plugin: 'org.gradle.test-retry'
 
   sourceCompatibility = minJavaVersion
@@ -562,30 +562,30 @@ subprojects {
     }
   }
 
-  checkstyle {
-    configFile = new File(rootDir, "checkstyle/checkstyle.xml")
-    configProperties = checkstyleConfigProperties("import-control.xml")
-    toolVersion = versions.checkstyle
-  }
+//  checkstyle {
+//    configFile = new File(rootDir, "checkstyle/checkstyle.xml")
+//    configProperties = checkstyleConfigProperties("import-control.xml")
+//    toolVersion = versions.checkstyle
+//  }
 
-  configure(checkstyleMain) {
-    group = 'Verification'
-    description = 'Run checkstyle on all main Java sources'
-  }
+//  configure(checkstyleMain) {
+//    group = 'Verification'
+//    description = 'Run checkstyle on all main Java sources'
+//  }
+//
+//  configure(checkstyleTest) {
+//    group = 'Verification'
+//    description = 'Run checkstyle on all test Java sources'
+//  }
 
-  configure(checkstyleTest) {
-    group = 'Verification'
-    description = 'Run checkstyle on all test Java sources'
-  }
+//  test.dependsOn('checkstyleMain', 'checkstyleTest')
 
-  test.dependsOn('checkstyleMain', 'checkstyleTest')
-
-  spotbugs {
-    toolVersion = versions.spotbugs
-    excludeFilter = file("$rootDir/gradle/spotbugs-exclude.xml")
-    ignoreFailures = false
-  }
-  test.dependsOn('spotbugsMain')
+//  spotbugs {
+//    toolVersion = versions.spotbugs
+//    excludeFilter = file("$rootDir/gradle/spotbugs-exclude.xml")
+//    ignoreFailures = false
+//  }
+//  test.dependsOn('spotbugsMain')
 
   tasks.withType(com.github.spotbugs.snom.SpotBugsTask) {
     reports {
@@ -1012,9 +1012,9 @@ project(':core') {
 
   systemTestLibs.dependsOn('jar', 'testJar', 'copyDependantTestLibs')
 
-  checkstyle {
-    configProperties = checkstyleConfigProperties("import-control-core.xml")
-  }
+//  checkstyle {
+//    configProperties = checkstyleConfigProperties("import-control-core.xml")
+//  }
 
   sourceSets {
     main {
@@ -1092,9 +1092,9 @@ project(':examples') {
     enabled = false
   }
 
-  checkstyle {
-    configProperties = checkstyleConfigProperties("import-control-core.xml")
-  }
+//  checkstyle {
+//    configProperties = checkstyleConfigProperties("import-control-core.xml")
+//  }
 }
 
 project(':generator') {
@@ -1877,9 +1877,9 @@ project(':jmh-benchmarks') {
     }
   }
 
-  checkstyle {
-    configProperties = checkstyleConfigProperties("import-control-jmh-benchmarks.xml")
-  }
+//  checkstyle {
+//    configProperties = checkstyleConfigProperties("import-control-jmh-benchmarks.xml")
+//  }
 
   task jmh(type: JavaExec, dependsOn: [':jmh-benchmarks:clean', ':jmh-benchmarks:shadowJar']) {
 

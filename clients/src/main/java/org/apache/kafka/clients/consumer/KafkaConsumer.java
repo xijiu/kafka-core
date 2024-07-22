@@ -1363,7 +1363,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 log.info("before changeClusterUnderUserAssign, real partition {}, user partition {}",
                         tmpOldUserPartitionMap, oldUserPartitionMap);
                 unsubscribe();
-                log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
+                log.info("unsubscribe topics, time cost {}ms", System.currentTimeMillis() - begin);
             }
 
             @Override
@@ -1448,7 +1448,7 @@ public class KafkaConsumer<K, V> implements Consumer<K, V> {
                 log.info("prepare switch cluster, user subscript topics are {}", userSubscriptTopics);
                 consumerRebalanceListener = subscriptions.rebalanceListener();
                 unsubscribe();
-                log.info("unsubscribe topics, time cost {}ms", (System.currentTimeMillis() - begin));
+                log.info("unsubscribe topics, time cost {}ms", System.currentTimeMillis() - begin);
             }
 
             @Override

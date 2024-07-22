@@ -24,7 +24,8 @@ import org.apache.kafka.common.message.MetadataResponseData;
 import org.apache.kafka.common.protocol.ApiKeys;
 import org.apache.kafka.common.protocol.ByteBufferAccessor;
 import org.apache.kafka.common.protocol.Errors;
-import org.apache.kafka.common.protocol.types.FederationTaggedFieldTag;import org.apache.kafka.common.protocol.types.RawTaggedField;
+import org.apache.kafka.common.protocol.types.FederationTaggedFieldTag;
+import org.apache.kafka.common.protocol.types.RawTaggedField;
 
 import java.nio.ByteBuffer;
 import java.util.Collection;

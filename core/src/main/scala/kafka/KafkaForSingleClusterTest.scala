@@ -100,9 +100,10 @@ object KafkaForSingleClusterTest extends Logging {
         serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka115")
         serverProps.setProperty("federation.mode", "false")
         if (ToolsUtils.isDeveloperSean) {
-          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
-          serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster111")
+          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
+          serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")
+          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster112")
+          serverProps.setProperty("listeners", "PLAINTEXT://:9093")
         }
       }
       println(s"for test ::: serverProps are $serverProps")

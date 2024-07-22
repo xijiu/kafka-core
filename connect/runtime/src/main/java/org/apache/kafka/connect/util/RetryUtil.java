@@ -103,8 +103,8 @@ public class RetryUtil {
         throw new ConnectException("Fail to " + descriptionStr + " after " + attempt + " attempts.  Reason: " + lastError.getMessage(), lastError);
     }
 
-    private static final SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+    private static final SimpleDateFormat SIMPLE_DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
     public static String now() {
-        return Thread.currentThread().getId() + " : " + sdf.format(new Date(System.currentTimeMillis()));
+        return Thread.currentThread().getId() + " : " + SIMPLE_DATE_FORMAT.format(new Date(System.currentTimeMillis()));
     }
 }

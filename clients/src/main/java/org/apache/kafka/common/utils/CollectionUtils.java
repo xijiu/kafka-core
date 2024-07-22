@@ -19,13 +19,10 @@ package org.apache.kafka.common.utils;
 import org.apache.kafka.common.TopicPartition;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Collection;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 public final class CollectionUtils {
