@@ -79,6 +79,7 @@ import org.apache.kafka.controller.ClusterStateManager.ClusterStateChangeListene
 import org.apache.kafka.metadata.ClusterState
 import org.apache.kafka.server.authorizer._
 import org.apache.kafka.common.protocol.types.FederationTaggedFieldTag
+import org.apache.kafka.common.protocol.types.FederationClustersInfoForSaramaClient
 
 import java.lang.{Long => JLong}
 import java.nio.ByteBuffer
@@ -1367,7 +1368,11 @@ class KafkaApis(val requestChannel: RequestChannel,
   def handleTopicMetadataRequest(request: RequestChannel.Request): Unit = {
     val metadataRequest = request.body[MetadataRequest]
     val requestVersion = request.header.apiVersion
-
+    // 用这个topic name作为判断请求是否是来自于Sarama go client的indicator，在收到请求时就将其从metadataRequest中移除，防止影响后续逻辑
+    var isSaramaMultiActiveClient = false
+    if (metadataRequest.data().topics() != null && !metadataRequest.data().topics().isEmpty) {
+      isSaramaMultiActiveClient = metadataRequest.data().topics().removeIf(topic => topic.name.equals(FederationTaggedFieldTag.SARAMA_CLIENT_MULTI_ACTIVE_INDICATOR))
+    }
     // Topic IDs are not supported for versions 10 and 11. Topic names can not be null in these versions.
     if (!metadataRequest.isAllTopics) {
       metadataRequest.data.topics.forEach{ topic =>
@@ -1465,6 +1470,9 @@ class KafkaApis(val requestChannel: RequestChannel,
             }
           })
         }
+        if (isOriginClient && isSaramaMultiActiveClient) {
+          isOriginClient = false
+        }
       }
 
       def generateMetadataResponseTopics(topicNames: Set[String]): util.List[MetadataResponseData.MetadataResponseTopic] = {
@@ -1477,6 +1485,14 @@ class KafkaApis(val requestChannel: RequestChannel,
             .setPartitions(new java.util.ArrayList())
         }
         list.asJava
+      }
+      
+      def buildMetadataResponseClusterIdForSaramaClient: String = {
+        new FederationClustersInfoForSaramaClient().setOriginClusterId(clusterId)
+        .setLocalCluster(KafkaConfig.FederationOriginLocalClusterName)
+        .setRemoteCluster(KafkaConfig.FederationOriginRemoteClusterName)
+        .setClusterSeq(KafkaConfig.FederationOriginSeq)
+        .toJsonString
       }
 
       val topicMetadataResult: util.List[MetadataResponseTopic] = if (KafkaConfig.FederationOriginMode) {
@@ -1499,15 +1515,19 @@ class KafkaApis(val requestChannel: RequestChannel,
         clusterAuthorizedOperations)
 
       if (KafkaConfig.FederationOriginMode) {
-        val taggedFields = metadataResponse.data().unknownTaggedFields()
-        val local = new RawTaggedField(1, KafkaConfig.FederationOriginLocalClusterName.getBytes(StandardCharsets.UTF_8))
-        val remote = new RawTaggedField(2, KafkaConfig.FederationOriginRemoteClusterName.getBytes(StandardCharsets.UTF_8))
-        taggedFields.add(local)
-        taggedFields.add(remote)
-        val buffer = ByteBuffer.allocate(4)
-        buffer.putInt(KafkaConfig.FederationOriginSeq)
-        val seq = new RawTaggedField(3, buffer.array())
-        taggedFields.add(seq)
+        if (!isSaramaMultiActiveClient) {
+	        val taggedFields = metadataResponse.data().unknownTaggedFields()
+	        val local = new RawTaggedField(1, KafkaConfig.FederationOriginLocalClusterName.getBytes(StandardCharsets.UTF_8))
+	        val remote = new RawTaggedField(2, KafkaConfig.FederationOriginRemoteClusterName.getBytes(StandardCharsets.UTF_8))
+	        taggedFields.add(local)
+	        taggedFields.add(remote)
+	        val buffer = ByteBuffer.allocate(4)
+	        buffer.putInt(KafkaConfig.FederationOriginSeq)
+	        val seq = new RawTaggedField(3, buffer.array())
+	        taggedFields.add(seq)
+        } else {
+          metadataResponse.data().setClusterId(buildMetadataResponseClusterIdForSaramaClient)
+        }
       }
       metadataResponse
     })

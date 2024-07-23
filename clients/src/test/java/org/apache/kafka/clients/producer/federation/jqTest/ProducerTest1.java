@@ -20,7 +20,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest1 producerTest1 = new ProducerTest1("127.0.0.1:9092", "three-partition-topic", 3);
+        ProducerTest1 producerTest1 = new ProducerTest1("127.0.0.1:9092", "single-partition-topic", 1);
         producerTest1.produce();
     }
 
