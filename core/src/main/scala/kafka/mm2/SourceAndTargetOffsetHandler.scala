@@ -326,7 +326,7 @@ class SourceAndTargetOffsetHandler(val dirFile: File, val file: File,
       val diff = targetOffset - smallTargetOffset
       smallSourceOffset + diff
     } else {
-      info(s"can't find target offset, targetOffset $targetOffset, so return -1")
+      info(s"can't find target offset, current topicPartition $topicPartition targetOffset $targetOffset, so return -1")
       -1L
     }
   }
