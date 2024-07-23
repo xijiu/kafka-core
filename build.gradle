@@ -140,35 +140,35 @@ ext {
 
 apply from: file('wrapper.gradle')
 
-//if (file('.git').exists()) {
-//  apply from: file('gradle/rat.gradle')
-//  rat {
-//    // Exclude everything under the directory that git should be ignoring via .gitignore or that isn't checked in. These
-//    // restrict us only to files that are checked in or are staged.
-//    def repo = Grgit.open(currentDir: project.getRootDir())
-//    excludes = new ArrayList<String>(repo.clean(ignore: false, directories: true, dryRun: true))
-//    // And some of the files that we have checked in should also be excluded from this check
-//    excludes.addAll([
-//        '**/.git/**',
-//        '**/build/**',
-//        'CONTRIBUTING.md',
-//        'PULL_REQUEST_TEMPLATE.md',
-//        'gradlew',
-//        'gradlew.bat',
-//        'gradle/wrapper/gradle-wrapper.properties',
-//        'config/kraft/README.md',
-//        'TROGDOR.md',
-//        '**/README.md',
-//        '**/id_rsa',
-//        '**/id_rsa.pub',
-//        'checkstyle/suppressions.xml',
-//        'streams/quickstart/java/src/test/resources/projects/basic/goal.txt',
-//        'streams/streams-scala/logs/*',
-//        'licenses/*',
-//        '**/generated/**'
-//    ])
-//  }
-//}
+if (file('.git').exists()) {
+  apply from: file('gradle/rat.gradle')
+  rat {
+    // Exclude everything under the directory that git should be ignoring via .gitignore or that isn't checked in. These
+    // restrict us only to files that are checked in or are staged.
+    def repo = Grgit.open(currentDir: project.getRootDir())
+    excludes = new ArrayList<String>(repo.clean(ignore: false, directories: true, dryRun: true))
+    // And some of the files that we have checked in should also be excluded from this check
+    excludes.addAll([
+        '**/.git/**',
+        '**/build/**',
+        'CONTRIBUTING.md',
+        'PULL_REQUEST_TEMPLATE.md',
+        'gradlew',
+        'gradlew.bat',
+        'gradle/wrapper/gradle-wrapper.properties',
+        'config/kraft/README.md',
+        'TROGDOR.md',
+        '**/README.md',
+        '**/id_rsa',
+        '**/id_rsa.pub',
+        'checkstyle/suppressions.xml',
+        'streams/quickstart/java/src/test/resources/projects/basic/goal.txt',
+        'streams/streams-scala/logs/*',
+        'licenses/*',
+        '**/generated/**'
+    ])
+  }
+}
 
 subprojects {
 
@@ -186,8 +186,8 @@ subprojects {
   }
   apply plugin: 'maven'
   apply plugin: 'signing'
-//  apply plugin: 'checkstyle'
-//  apply plugin: "com.github.spotbugs"
+  apply plugin: 'checkstyle'
+  apply plugin: "com.github.spotbugs"
   apply plugin: 'org.gradle.test-retry'
 
   sourceCompatibility = minJavaVersion
@@ -562,30 +562,30 @@ subprojects {
     }
   }
 
-//  checkstyle {
-//    configFile = new File(rootDir, "checkstyle/checkstyle.xml")
-//    configProperties = checkstyleConfigProperties("import-control.xml")
-//    toolVersion = versions.checkstyle
-//  }
+  checkstyle {
+    configFile = new File(rootDir, "checkstyle/checkstyle.xml")
+    configProperties = checkstyleConfigProperties("import-control.xml")
+    toolVersion = versions.checkstyle
+  }
 
-//  configure(checkstyleMain) {
-//    group = 'Verification'
-//    description = 'Run checkstyle on all main Java sources'
-//  }
-//
-//  configure(checkstyleTest) {
-//    group = 'Verification'
-//    description = 'Run checkstyle on all test Java sources'
-//  }
+  configure(checkstyleMain) {
+    group = 'Verification'
+    description = 'Run checkstyle on all main Java sources'
+  }
 
-//  test.dependsOn('checkstyleMain', 'checkstyleTest')
+  configure(checkstyleTest) {
+    group = 'Verification'
+    description = 'Run checkstyle on all test Java sources'
+  }
 
-//  spotbugs {
-//    toolVersion = versions.spotbugs
-//    excludeFilter = file("$rootDir/gradle/spotbugs-exclude.xml")
-//    ignoreFailures = false
-//  }
-//  test.dependsOn('spotbugsMain')
+  test.dependsOn('checkstyleMain', 'checkstyleTest')
+
+  spotbugs {
+    toolVersion = versions.spotbugs
+    excludeFilter = file("$rootDir/gradle/spotbugs-exclude.xml")
+    ignoreFailures = false
+  }
+  test.dependsOn('spotbugsMain')
 
   tasks.withType(com.github.spotbugs.snom.SpotBugsTask) {
     reports {
@@ -1009,12 +1009,12 @@ project(':core') {
     from (project(':clients').testJar ) { "$buildDir/dependant-testlibs" }
     duplicatesStrategy 'exclude'
   }
+  checkstyle {
+    configProperties = checkstyleConfigProperties("import-control-core.xml")
+  }
 
   systemTestLibs.dependsOn('jar', 'testJar', 'copyDependantTestLibs')
 
-//  checkstyle {
-//    configProperties = checkstyleConfigProperties("import-control-core.xml")
-//  }
 
   sourceSets {
     main {
@@ -1092,9 +1092,9 @@ project(':examples') {
     enabled = false
   }
 
-//  checkstyle {
-//    configProperties = checkstyleConfigProperties("import-control-core.xml")
-//  }
+  checkstyle {
+    configProperties = checkstyleConfigProperties("import-control-core.xml")
+  }
 }
 
 project(':generator') {
@@ -1877,9 +1877,9 @@ project(':jmh-benchmarks') {
     }
   }
 
-//  checkstyle {
-//    configProperties = checkstyleConfigProperties("import-control-jmh-benchmarks.xml")
-//  }
+  checkstyle {
+    configProperties = checkstyleConfigProperties("import-control-jmh-benchmarks.xml")
+  }
 
   task jmh(type: JavaExec, dependsOn: [':jmh-benchmarks:clean', ':jmh-benchmarks:shadowJar']) {
 
