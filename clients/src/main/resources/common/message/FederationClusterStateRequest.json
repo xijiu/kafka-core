@@ -14,7 +14,7 @@
 // limitations under the License.
 
 {
-  "apiKey": 66,
+  "apiKey": 1066,
   "type": "request",
   "listeners": ["zkBroker", "broker"],
   "name": "FederationClusterStateRequest",

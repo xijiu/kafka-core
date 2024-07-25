@@ -14,7 +14,7 @@
 // limitations under the License.
 
 {
-  "apiKey": 67,
+  "apiKey": 1067,
   "type": "response",
   "name": "FederationGroupOffsetResponse",
   "validVersions": "0-5",

@@ -48,7 +48,6 @@ import net.sourceforge.argparse4j.inf.ArgumentParser;
 import net.sourceforge.argparse4j.inf.ArgumentParserException;
 import net.sourceforge.argparse4j.ArgumentParsers;
 
-import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -231,8 +230,6 @@ public class MirrorMaker {
     private void addHerder(SourceAndTarget sourceAndTarget) {
         log.info("creating herder for " + sourceAndTarget.toString());
         Map<String, String> workerProps = config.workerConfig(sourceAndTarget);
-        workerProps.put("metadata.max.age.ms", "10000");
-        workerProps.put("scheduled.rebalance.max.delay.ms", "10000");
         String advertisedUrl = advertisedBaseUrl + "/" + sourceAndTarget.source();
         String workerId = sourceAndTarget.toString();
         Plugins plugins = new Plugins(workerProps);
@@ -279,35 +276,7 @@ public class MirrorMaker {
         }
     }
 
-    private static boolean isMac() {
-        String osName = System.getProperty("os.name").toLowerCase();
-        System.out.println("osName is " + osName);
-        return osName.contains("mac");
-    }
-
-    private static boolean isDeveloperSean() {
-        String userName = System.getProperty("user.name").toLowerCase();
-        System.out.println("user name is: " + userName);
-        return userName.equals("sean");
-    }
-
-    private static boolean isDeveloperJmc() {
-        String userName = System.getProperty("user.name").toLowerCase();
-        return userName.equals("hao");
-    }
-
     public static void main(String[] args) {
-        args = new String[]{"/opt/bitnami/kafka/config/mm2.properties"};
-
-        if (isMac()) {
-            args = new String[]{"/Users/likangning/product/kafka-core/config/mm2.properties"};
-            if (isDeveloperSean()) {
-                args = new String[]{"/Users/sean/Documents/cecloud/kafka/kafka-core/config/mm2.properties"};
-            } else if (isDeveloperJmc()) {
-                args = new String[]{"/Users/hao/repo/kafka-core/config/mm2.properties"};
-            }
-        }
-
         ArgumentParser parser = ArgumentParsers.newArgumentParser("connect-mirror-maker");
         parser.description("MirrorMaker 2.0 driver");
         parser.addArgument("config").type(Arguments.fileType().verifyCanRead())
@@ -325,19 +294,10 @@ public class MirrorMaker {
         }
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
-        if (isMac()) {
-            clusters = new ArrayList<>();
-            clusters.add("__cluster1");
-        }
-
         try {
             log.info("Kafka MirrorMaker initializing ...");
 
             Properties props = Utils.loadProps(configFile.getPath());
-            if (isMac()) {
-                props.setProperty("__cluster1.bootstrap.servers", "localhost:9092");
-                props.setProperty("__cluster2.bootstrap.servers", "localhost:9093");
-            }
             Map<String, String> config = Utils.propsToStringMap(props);
             MirrorMaker mirrorMaker = new MirrorMaker(config, clusters, Time.SYSTEM);
             

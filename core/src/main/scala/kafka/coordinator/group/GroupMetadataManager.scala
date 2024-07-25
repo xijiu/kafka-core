@@ -30,6 +30,7 @@ import kafka.common.OffsetAndMetadata
 import kafka.internals.generated.{GroupMetadataValue, OffsetCommitKey, OffsetCommitValue, GroupMetadataKey => GroupMetadataKeyData}
 import kafka.log.{AppendOrigin, LogManager}
 import kafka.metrics.KafkaMetricsGroup
+import kafka.server.offsetmapping.FederationOffsetMappingManager
 import kafka.server.{FetchLogEnd, KafkaConfig, ReplicaManager}
 import kafka.utils.CoreUtils.inLock
 import kafka.utils.Implicits._
@@ -535,13 +536,21 @@ class GroupMetadataManager(brokerId: Int,
                     Optional.empty(), "", Errors.NONE)
                 case Some(offsetAndMetadata) =>
                   // 如果是远端topic，需要将其对应的真实source offset也返回
-                  if (KafkaConfig.FederationOriginMode && topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
-                    val sourceOffset = logManager.getLog(topicPartition).get.getPureSourceOffsetByTargetOffset(offsetAndMetadata.offset)
-                    new PartitionData(offsetAndMetadata.offset,
-                      offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE, sourceOffset)
+                  if (KafkaConfig.FederationOriginMode
+                    && topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
+                    val sourceOffset = FederationOffsetMappingManager.syncGetSourceOffset(topicPartition, offsetAndMetadata.offset)
+                    new PartitionData(
+                      offsetAndMetadata.offset,
+                      offsetAndMetadata.leaderEpoch,
+                      offsetAndMetadata.metadata,
+                      Errors.NONE,
+                      sourceOffset)
                   } else {
-                    new PartitionData(offsetAndMetadata.offset,
-                      offsetAndMetadata.leaderEpoch, offsetAndMetadata.metadata, Errors.NONE)
+                    new PartitionData(
+                      offsetAndMetadata.offset,
+                      offsetAndMetadata.leaderEpoch,
+                      offsetAndMetadata.metadata,
+                      Errors.NONE)
                   }
               }
               topicPartition -> partitionData

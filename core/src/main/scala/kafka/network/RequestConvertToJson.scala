@@ -96,6 +96,7 @@ object RequestConvertToJson {
       case req: FederationHeartbeatRequest => FederationHeartbeatRequestDataJsonConverter.write(req.data, request.version)
       case req: FederationGroupOffsetRequest => FederationGroupOffsetRequestDataJsonConverter.write(req.data, request.version)
       case req: FederationSyncOffsetRequest => FederationSyncOffsetRequestDataJsonConverter.write(req.data, request.version)
+      case req: FederationOffsetMappingRequest => FederationOffsetMappingRequestDataJsonConverter.write(req.data, request.version)
       case _ => throw new IllegalStateException(s"ApiKey ${request.apiKey} is not currently handled in `request`, the " +
         "code should be updated to do so.");
     }
@@ -172,6 +173,7 @@ object RequestConvertToJson {
       case res: FederationClusterStateResponse => FederationClusterStateResponseDataJsonConverter.write(res.data, version)
       case res: FederationGroupOffsetResponse => FederationGroupOffsetResponseDataJsonConverter.write(res.data, version)
       case res: FederationSyncOffsetResponse => FederationSyncOffsetResponseDataJsonConverter.write(res.data, version)
+      case res: FederationOffsetMappingResponse => FederationOffsetMappingResponseDataJsonConverter.write(res.data, version)
       case _ => throw new IllegalStateException(s"ApiKey ${response.apiKey} is not currently handled in `response`, the " +
         "code should be updated to do so.");
     }

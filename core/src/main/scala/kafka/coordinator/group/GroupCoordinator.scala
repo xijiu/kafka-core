@@ -22,6 +22,7 @@ import kafka.message.ProducerCompressionCodec
 import kafka.mm2.{MM2OffsetMappingManager, MM2RebalanceManager}
 import kafka.rebalance.{FederationRebalanceHandler, RebalanceTools}
 import kafka.server._
+import kafka.server.offsetmapping.FederationOffsetMappingManager
 import kafka.utils.{KafkaScheduler, Logging}
 import kafka.zk.KafkaZkClient
 import org.apache.kafka.clients.consumer.internals.ConsumerProtocol
@@ -1028,7 +1029,7 @@ class GroupCoordinator(val brokerId: Int,
       val sourceOffset = offsetAndMetadata.offset
       var targetOffset: Long = 0
       if (topicPartition.topic().startsWith(KafkaConfig.FederationOriginRemoteClusterName)) {
-        targetOffset = logManager.getLog(topicPartition).get.getPureTargetOffsetBySourceOffset(sourceOffset)
+        targetOffset = FederationOffsetMappingManager.syncGetTargetOffset(topicPartition, sourceOffset)
       } else {
         // 其实这个时候，MM2传递过来的，就已经是转换完毕的offset了
         targetOffset = sourceOffset

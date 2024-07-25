@@ -232,6 +232,7 @@ class KafkaApis(val requestChannel: RequestChannel,
         case ApiKeys.FEDERATION_CLUSTER_STATE => handleFederationClusterState(request)
         case ApiKeys.FEDERATION_GROUP_OFFSET => handleFederationGroupOffset(request)
         case ApiKeys.FEDERATION_SYNC_OFFSET => handleFederationSyncOffset(request)
+        case ApiKeys.FEDERATION_OFFSET_MAPPING => handleFederationOffsetMapping(request)
         case _ => throw new IllegalStateException(s"No handler for request api key ${request.header.apiKey}")
       }
     } catch {
@@ -246,6 +247,28 @@ class KafkaApis(val requestChannel: RequestChannel,
       if (request.apiLocalCompleteTimeNanos < 0)
         request.apiLocalCompleteTimeNanos = time.nanoseconds
     }
+  }
+
+  private def handleFederationOffsetMapping(request: RequestChannel.Request): Unit = {
+    val offsetMappingRequest = request.body[FederationOffsetMappingRequest]
+    val tp = new TopicPartition(offsetMappingRequest.data().topic(), offsetMappingRequest.data().partition())
+    val requestType = offsetMappingRequest.data().`type`()
+    val requestOffset = offsetMappingRequest.data().offset()
+    val log = replicaManager.logManager.getLog(tp).get
+    val responseOffset = requestType match {
+      case FederationOffsetMappingRequest.Type.SourceToTarget.`val` =>
+        log.getPureTargetOffsetBySourceOffset(requestOffset)
+      case _ =>
+        log.getPureSourceOffsetByTargetOffset(requestOffset)
+    }
+
+    log.info(s"for test ::: handleFederationOffsetMapping, offsetMappingRequest $offsetMappingRequest, and response offset is $responseOffset")
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      new FederationOffsetMappingResponse(new FederationOffsetMappingResponseData()
+        .setErrorCode(Errors.NONE.code())
+        .setOffsetResult(responseOffset))
+    })
   }
 
   private def handleFederationSyncOffset(request: RequestChannel.Request): Unit = {

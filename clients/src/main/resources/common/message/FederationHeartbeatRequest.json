@@ -14,7 +14,7 @@
 // limitations under the License.
 
 {
-  "apiKey": 65,
+  "apiKey": 1065,
   "type": "request",
   "listeners": ["zkBroker", "broker"],
   "name": "FederationHeartbeatRequest",

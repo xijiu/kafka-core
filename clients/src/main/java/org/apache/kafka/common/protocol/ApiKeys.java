@@ -109,7 +109,8 @@ public enum ApiKeys {
     FEDERATION_HEARTBEAT(ApiMessageType.FEDERATION_HEARTBEAT, true, RecordBatch.MAGIC_VALUE_V0, false),
     FEDERATION_CLUSTER_STATE(ApiMessageType.FEDERATION_CLUSTER_STATE, true, RecordBatch.MAGIC_VALUE_V0, false),
     FEDERATION_GROUP_OFFSET(ApiMessageType.FEDERATION_GROUP_OFFSET, true, RecordBatch.MAGIC_VALUE_V0, false),
-    FEDERATION_SYNC_OFFSET(ApiMessageType.FEDERATION_SYNC_OFFSET, true, RecordBatch.MAGIC_VALUE_V0, false);
+    FEDERATION_SYNC_OFFSET(ApiMessageType.FEDERATION_SYNC_OFFSET, true, RecordBatch.MAGIC_VALUE_V0, false),
+    FEDERATION_OFFSET_MAPPING(ApiMessageType.FEDERATION_OFFSET_MAPPING, true, RecordBatch.MAGIC_VALUE_V0, false);
 
     private static final Map<ApiMessageType.ListenerType, EnumSet<ApiKeys>> APIS_BY_LISTENER =
         new EnumMap<>(ApiMessageType.ListenerType.class);

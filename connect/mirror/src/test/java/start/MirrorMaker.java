@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.kafka.connect.mirror;
+package start;
 
 import net.sourceforge.argparse4j.ArgumentParsers;
 import net.sourceforge.argparse4j.impl.Arguments;
@@ -28,6 +28,11 @@ import org.apache.kafka.common.utils.Time;
 import org.apache.kafka.common.utils.Utils;
 import org.apache.kafka.connect.connector.policy.AllConnectorClientConfigOverridePolicy;
 import org.apache.kafka.connect.connector.policy.ConnectorClientConfigOverridePolicy;
+import org.apache.kafka.connect.mirror.MirrorCheckpointConnector;
+import org.apache.kafka.connect.mirror.MirrorHeartbeatConnector;
+import org.apache.kafka.connect.mirror.MirrorMakerConfig;
+import org.apache.kafka.connect.mirror.MirrorSourceConnector;
+import org.apache.kafka.connect.mirror.SourceAndTarget;
 import org.apache.kafka.connect.runtime.Herder;
 import org.apache.kafka.connect.runtime.Worker;
 import org.apache.kafka.connect.runtime.WorkerConfigTransformer;
@@ -87,8 +92,8 @@ import java.util.stream.Collectors;
  *  Additional information and example configurations are provided in ./connect/mirror/README.md
  *  </p>
  */
-public class MirrorMaker2 {
-    private static final Logger log = LoggerFactory.getLogger(MirrorMaker2.class);
+public class MirrorMaker {
+    private static final Logger log = LoggerFactory.getLogger(MirrorMaker.class);
 
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 60L;
     private static final ConnectorClientConfigOverridePolicy CLIENT_CONFIG_OVERRIDE_POLICY =
@@ -98,7 +103,7 @@ public class MirrorMaker2 {
         MirrorSourceConnector.class,
         MirrorHeartbeatConnector.class,
         MirrorCheckpointConnector.class);
-
+ 
     private final Map<SourceAndTarget, Herder> herders = new HashMap<>();
     private CountDownLatch startLatch;
     private CountDownLatch stopLatch;
@@ -117,7 +122,7 @@ public class MirrorMaker2 {
      *                  uses all clusters in the config.
      * @param time      time source
      */
-    public MirrorMaker2(MirrorMakerConfig config, List<String> clusters, Time time) {
+    public MirrorMaker(MirrorMakerConfig config, List<String> clusters, Time time) {
         log.debug("Kafka MirrorMaker instance created");
         this.time = time;
         this.advertisedBaseUrl = "NOTUSED";
@@ -146,15 +151,15 @@ public class MirrorMaker2 {
      *                  uses all clusters in the config.
      * @param time      time source
      */
-    public MirrorMaker2(Map<String, String> config, List<String> clusters, Time time) {
+    public MirrorMaker(Map<String, String> config, List<String> clusters, Time time) {
         this(new MirrorMakerConfig(config), clusters, time);
     }
 
-    public MirrorMaker2(Map<String, String> props, List<String> clusters) {
+    public MirrorMaker(Map<String, String> props, List<String> clusters) {
         this(props, clusters, Time.SYSTEM);
     }
 
-    public MirrorMaker2(Map<String, String> props) {
+    public MirrorMaker(Map<String, String> props) {
         this(props, null);
     }
 
@@ -272,7 +277,7 @@ public class MirrorMaker2 {
             } catch (InterruptedException e) {
                 log.error("Interrupted in shutdown hook while waiting for MirrorMaker startup to finish. Unable to shutdown cleanly.");
             } finally {
-                MirrorMaker2.this.stop();
+                MirrorMaker.this.stop();
             }
         }
     }
@@ -323,8 +328,11 @@ public class MirrorMaker2 {
         }
         File configFile = ns.get("config");
         List<String> clusters = ns.getList("clusters");
-        clusters = new ArrayList<>();
-        clusters.add("__cluster2");
+        if (isMac()) {
+            clusters = new ArrayList<>();
+            clusters.add("__cluster1");
+        }
+
         try {
             log.info("Kafka MirrorMaker initializing ...");
 
@@ -334,7 +342,7 @@ public class MirrorMaker2 {
                 props.setProperty("__cluster2.bootstrap.servers", "localhost:9093");
             }
             Map<String, String> config = Utils.propsToStringMap(props);
-            MirrorMaker2 mirrorMaker = new MirrorMaker2(config, clusters, Time.SYSTEM);
+            MirrorMaker mirrorMaker = new MirrorMaker(config, clusters, Time.SYSTEM);
             
             try {
                 // 所有mm2的JOIN_GROUP请求均带上特殊的raw tag

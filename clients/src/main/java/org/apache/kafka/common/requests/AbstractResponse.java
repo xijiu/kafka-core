@@ -249,6 +249,8 @@ public abstract class AbstractResponse implements AbstractRequestResponse {
                 return FederationGroupOffsetResponse.parse(responseBuffer, version);
             case FEDERATION_SYNC_OFFSET:
                 return FederationSyncOffsetResponse.parse(responseBuffer, version);
+            case FEDERATION_OFFSET_MAPPING:
+                return FederationOffsetMappingResponse.parse(responseBuffer, version);
             default:
                 throw new AssertionError(String.format("ApiKey %s is not currently handled in `parseResponse`, the " +
                         "code should be updated to do so.", apiKey));

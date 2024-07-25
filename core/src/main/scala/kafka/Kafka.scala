@@ -6,7 +6,7 @@
  * (the "License"); you may not use this file except in compliance with
  * the License.  You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *    http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -17,13 +17,14 @@
 
 package kafka
 
+import java.util.Properties
+
 import joptsimple.OptionParser
 import kafka.server.{KafkaConfig, KafkaRaftServer, KafkaServer, Server}
 import kafka.utils.Implicits._
-import kafka.utils.{CommandLineUtils, Exit, Logging, ToolsUtils}
-import org.apache.kafka.common.utils._
+import kafka.utils.{CommandLineUtils, Exit, Logging}
+import org.apache.kafka.common.utils.{Java, LoggingSignalHandler, OperatingSystem, Time, Utils}
 
-import java.util.Properties
 import scala.jdk.CollectionConverters._
 
 object Kafka extends Logging {
@@ -81,42 +82,8 @@ object Kafka extends Logging {
   }
 
   def main(args: Array[String]): Unit = {
-    var newArgs = args
-    if (ToolsUtils.isMac) {
-      newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
-      ToolsUtils.loadLog4jConfigurations("/Users/likangning/product/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka1")
-      if (ToolsUtils.isDeveloperSean) {
-        ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
-        newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
-      }
-      if (ToolsUtils.isDeveloperJmc){
-        ToolsUtils.loadLog4jConfigurations("/Users/hao/repo/kafka-core/config/log4j.properties", "/Users/hao/dumps/kafka/__cluster2")
-        newArgs = Array("/Users/hao/repo/kafka-core/config/server.properties")
-      }
-    }
-
     try {
-      // args中配置kafka启动配置路径：server.properties
-      val serverProps = getPropsFromArgs(newArgs)
-      if (ToolsUtils.isMac) {
-        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka115")
-        if (ToolsUtils.isDeveloperSean) {
-          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster1")
-          serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster1")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster111")
-          serverProps.setProperty("log.retention.total.bytes", "32212254720")
-          serverProps.setProperty("log.segment.bytes", "1073741824")
-        }
-        if (ToolsUtils.isDeveloperJmc) {
-          serverProps.setProperty("kafka.logs.dir", "/Users/hao/dumps/kafka/__cluster1")
-          serverProps.setProperty("log.dirs", "/Users/hao/dumps/kafka/__cluster1")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster1")
-        }
-      }
-      println(s"for test ::: serverProps are $serverProps")
-
+      val serverProps = getPropsFromArgs(args)
       val server = buildServer(serverProps)
 
       try {

@@ -43,7 +43,7 @@ public class ProducerTest1 {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 1000);
+        }, 0, 1);
     }
 
     private Properties getCommonProperties() {

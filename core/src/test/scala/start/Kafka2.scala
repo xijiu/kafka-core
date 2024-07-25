@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package kafka
+package start
 
 import joptsimple.OptionParser
 import kafka.server.{KafkaConfig, KafkaRaftServer, KafkaServer, Server}

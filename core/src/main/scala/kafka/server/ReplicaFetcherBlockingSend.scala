@@ -35,6 +35,10 @@ trait BlockingSend {
 
   def sendRequest(requestBuilder: AbstractRequest.Builder[_ <: AbstractRequest]): ClientResponse
 
+  def sendRequest(node: Node, requestBuilder: AbstractRequest.Builder[_ <: AbstractRequest]): ClientResponse = {
+    null
+  }
+
   def initiateClose(): Unit
 
   def close(): Unit
@@ -50,6 +54,7 @@ class ReplicaFetcherBlockingSend(sourceBroker: BrokerEndPoint,
 
   private val sourceNode = new Node(sourceBroker.id, sourceBroker.host, sourceBroker.port)
   private val socketTimeout: Int = brokerConfig.replicaSocketTimeoutMs
+//  private val log = logContext.logger(classOf[ReplicaFetcherBlockingSend])
 
   private val (networkClient, reconfigurableChannelBuilder) = {
     val channelBuilder = ChannelBuilders.clientChannelBuilder(
@@ -114,6 +119,33 @@ class ReplicaFetcherBlockingSend(sourceBroker: BrokerEndPoint,
       case e: Throwable =>
         networkClient.close(sourceBroker.id.toString)
         throw e
+    }
+  }
+
+  /**
+   * 这个方法需要保证线程安全，否则会引起相关网络错误，因为NetworkClient是单线程的
+   * 如果开启多线程可能会报： java.lang.IllegalStateException: There are no in-flight requests for node 0   泪的教训
+   *
+   * @param node  目标节点
+   * @param requestBuilder  request builder
+   * @return  结果
+   */
+  override def sendRequest(node: Node, requestBuilder: AbstractRequest.Builder[_ <: AbstractRequest]): ClientResponse = {
+    synchronized {
+      try {
+        if (!NetworkClientUtils.awaitReady(networkClient, node, time, socketTimeout))
+          throw new SocketTimeoutException(s"Failed to connect within $socketTimeout ms")
+        else {
+          val clientRequest = networkClient.newClientRequest(node.idString(), requestBuilder,
+            time.milliseconds(), true)
+          NetworkClientUtils.sendAndReceive(networkClient, clientRequest, time)
+        }
+      }
+      catch {
+        case e: Throwable =>
+          networkClient.close(sourceBroker.id.toString)
+          throw e
+      }
     }
   }
 

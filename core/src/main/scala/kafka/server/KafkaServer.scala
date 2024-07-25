@@ -33,6 +33,7 @@ import kafka.mm2.{HeartBeatManager, MM2OffsetMappingManager, MM2RebalanceManager
 import kafka.network.SocketServer
 import kafka.security.CredentialProvider
 import kafka.server.metadata.ZkConfigRepository
+import kafka.server.offsetmapping.FederationOffsetMappingManager
 import kafka.utils._
 import kafka.zk.{AdminZkClient, BrokerInfo, KafkaZkClient}
 import org.apache.kafka.clients.{ApiVersions, ClientDnsLookup, ManualMetadataUpdater, NetworkClient, NetworkClientUtils}
@@ -348,6 +349,8 @@ class KafkaServer(
         MM2OffsetMappingManager.startup()
         // 启动rebalance相关服务
         MM2RebalanceManager.startup()
+        // 初始化remote offset
+        FederationOffsetMappingManager.initialize(config, metrics, time, metadataCache, logContext)
 
         /* start auto topic creation manager */
         this.autoTopicCreationManager = AutoTopicCreationManager(
