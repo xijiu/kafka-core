@@ -17,8 +17,8 @@
   "apiKey": 1069,
   "type": "response",
   "name": "FederationOffsetMappingResponse",
-  "validVersions": "0",
-  "flexibleVersions": "0",
+  "validVersions": "0-5",
+  "flexibleVersions": "4+",
   "fields": [
     { "name": "ErrorCode", "type": "int16", "versions": "0+",
       "about": "The error code, or 0 if there was no error." },

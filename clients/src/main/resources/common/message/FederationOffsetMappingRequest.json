@@ -18,8 +18,8 @@
   "type": "request",
   "listeners": ["zkBroker", "broker"],
   "name": "FederationOffsetMappingRequest",
-  "validVersions": "0",
-  "flexibleVersions": "0",
+  "validVersions": "0-5",
+  "flexibleVersions": "4+",
   "fields": [
     { "name": "LeaderEpoch", "type": "int32", "versions": "0+",
       "about": "The current partition leader epoch." },
