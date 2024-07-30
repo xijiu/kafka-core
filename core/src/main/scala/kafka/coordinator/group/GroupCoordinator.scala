@@ -1617,11 +1617,11 @@ class GroupCoordinator(val brokerId: Int,
     try {
       if (groupMetadata.getFederationRebalanceKey() == null) {
         info(s"current cluster active operate federation rebalance, group ${groupMetadata.groupId}")
-        requestRebalanceInfoToRemoteCluster(groupMetadata)
+        return requestRebalanceInfoToRemoteCluster(groupMetadata)
       } else {
         info(s"current cluster passive operate federation rebalance, group ${groupMetadata.groupId}")
         // 这种case下，是对上一种case的响应
-        responseRebalanceInfo(groupMetadata)
+        return responseRebalanceInfo(groupMetadata)
       }
     } catch {
       case ex: Exception => error(s"federation rebalance error, group ${groupMetadata.groupId}", ex)
@@ -1644,10 +1644,7 @@ class GroupCoordinator(val brokerId: Int,
       val topics = ConsumerProtocol.deserializeSubscription(buffer, 0).topics
       val set = javaLocalMemberInfo.computeIfAbsent(member.memberId, _ => {new util.HashSet[String]})
       set.addAll(topics)
-      println(s"for test ::: sendRebalanceInfoToRemoteCluster memberId ${member.memberId}, topics $topics")
     })
-
-    info(s"for test ::: metadataCache.getAllTopics are  ${metadataCache.getAllTopics()}")
 
     val javaTopicAndPartitionNumMap: util.Map[String, Integer] = new util.HashMap[String, Integer]()
     metadataCache.getAllTopics().foreach(topic => {
@@ -1668,7 +1665,7 @@ class GroupCoordinator(val brokerId: Int,
       KafkaConfig.FederationOriginLocalClusterName,
       KafkaConfig.FederationOriginRemoteClusterName)
 
-    info(s"current federation cluster rebalance strategy make finished, " +
+    info(s"current federation cluster rebalance strategy make finished, group ${groupMetadata.groupId}, " +
       s"local members $javaLocalMemberInfo and remote members $javaRemoteMemberInfo and topic partition $javaTopicAndPartitionNumMap" +
       s"${KafkaConfig.FederationOriginLocalClusterName}: ${assign.getLocalMemberAndPartitionMap} and " +
       s"${KafkaConfig.FederationOriginRemoteClusterName}: ${assign.getRemoteMemberAndPartitionMap}")
@@ -1767,6 +1764,11 @@ class GroupCoordinator(val brokerId: Int,
       }
     }
 
+    // 如果当前rebalance没有成功，且被标记需要对remote集群的rebalance进行响应
+    if (!result && groupMetadata.needStopFederationRebalance()) {
+      result = responseRebalanceInfo(groupMetadata)
+    }
+
     if (costTimeWait >= 60000L) {
       info(s"federation rebalance timeout, while notify consumer to retry, groupMetadata $groupMetadata")
     }
@@ -1774,13 +1776,12 @@ class GroupCoordinator(val brokerId: Int,
       info(s"federation cluster state not normal, federation rebalance interrupted, state ${ClusterStateManager.currentState()}")
     }
 
-    if (groupMetadata.isFederationRebalancing()) {
-      groupMetadata.markFederationRebalanceFinished()
-    }
+    // 标记rebalance完成，并不代表rebalance成功了，因为会返回false，client将会重试
+    groupMetadata.markFederationRebalanceFinished()
+
     // 注销掉，后续再有这个group的response，那么直接丢弃掉
     MM2RebalanceManager.unregisterRebalancingGroup(groupMetadata.groupId)
     val costTimeGlobal = System.currentTimeMillis() - beginTime
-    println(s"for test ::: federation rebalance finished, time cost $costTimeGlobal")
     info(s"federation rebalance, received remote ack and finished, time cost $costTimeGlobal")
 
     result
