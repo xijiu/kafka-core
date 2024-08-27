@@ -71,80 +71,48 @@ import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.apache.kafka.common.errors.UnsupportedSaslMechanismException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
 import org.apache.kafka.common.internals.KafkaFutureImpl;
-import org.apache.kafka.common.message.AlterPartitionReassignmentsRequestData;
+import org.apache.kafka.common.message.*;
 import org.apache.kafka.common.message.AlterPartitionReassignmentsRequestData.ReassignableTopic;
-import org.apache.kafka.common.message.AlterReplicaLogDirsRequestData;
 import org.apache.kafka.common.message.AlterReplicaLogDirsRequestData.AlterReplicaLogDir;
 import org.apache.kafka.common.message.AlterReplicaLogDirsRequestData.AlterReplicaLogDirTopic;
 import org.apache.kafka.common.message.AlterReplicaLogDirsResponseData.AlterReplicaLogDirPartitionResult;
 import org.apache.kafka.common.message.AlterReplicaLogDirsResponseData.AlterReplicaLogDirTopicResult;
-import org.apache.kafka.common.message.AlterUserScramCredentialsRequestData;
 import org.apache.kafka.common.message.ApiVersionsResponseData.FinalizedFeatureKey;
 import org.apache.kafka.common.message.ApiVersionsResponseData.SupportedFeatureKey;
-import org.apache.kafka.common.message.CreateAclsRequestData;
 import org.apache.kafka.common.message.CreateAclsRequestData.AclCreation;
 import org.apache.kafka.common.message.CreateAclsResponseData.AclCreationResult;
-import org.apache.kafka.common.message.CreateDelegationTokenRequestData;
 import org.apache.kafka.common.message.CreateDelegationTokenRequestData.CreatableRenewers;
-import org.apache.kafka.common.message.CreateDelegationTokenResponseData;
-import org.apache.kafka.common.message.CreatePartitionsRequestData;
 import org.apache.kafka.common.message.CreatePartitionsRequestData.CreatePartitionsAssignment;
 import org.apache.kafka.common.message.CreatePartitionsRequestData.CreatePartitionsTopic;
 import org.apache.kafka.common.message.CreatePartitionsRequestData.CreatePartitionsTopicCollection;
 import org.apache.kafka.common.message.CreatePartitionsResponseData.CreatePartitionsTopicResult;
-import org.apache.kafka.common.message.CreateTopicsRequestData;
 import org.apache.kafka.common.message.CreateTopicsRequestData.CreatableTopicCollection;
 import org.apache.kafka.common.message.CreateTopicsResponseData.CreatableTopicConfigs;
 import org.apache.kafka.common.message.CreateTopicsResponseData.CreatableTopicResult;
-import org.apache.kafka.common.message.DeleteAclsRequestData;
 import org.apache.kafka.common.message.DeleteAclsRequestData.DeleteAclsFilter;
-import org.apache.kafka.common.message.DeleteAclsResponseData;
 import org.apache.kafka.common.message.DeleteAclsResponseData.DeleteAclsFilterResult;
 import org.apache.kafka.common.message.DeleteAclsResponseData.DeleteAclsMatchingAcl;
-import org.apache.kafka.common.message.DeleteGroupsRequestData;
-import org.apache.kafka.common.message.DeleteRecordsRequestData;
 import org.apache.kafka.common.message.DeleteRecordsRequestData.DeleteRecordsPartition;
 import org.apache.kafka.common.message.DeleteRecordsRequestData.DeleteRecordsTopic;
-import org.apache.kafka.common.message.DeleteRecordsResponseData;
 import org.apache.kafka.common.message.DeleteRecordsResponseData.DeleteRecordsTopicResult;
-import org.apache.kafka.common.message.DeleteTopicsRequestData;
 import org.apache.kafka.common.message.DeleteTopicsResponseData.DeletableTopicResult;
-import org.apache.kafka.common.message.DescribeClusterRequestData;
-import org.apache.kafka.common.message.DescribeConfigsRequestData;
-import org.apache.kafka.common.message.DescribeConfigsResponseData;
-import org.apache.kafka.common.message.DescribeGroupsRequestData;
 import org.apache.kafka.common.message.DescribeGroupsResponseData.DescribedGroup;
 import org.apache.kafka.common.message.DescribeGroupsResponseData.DescribedGroupMember;
-import org.apache.kafka.common.message.DescribeLogDirsRequestData;
 import org.apache.kafka.common.message.DescribeLogDirsRequestData.DescribableLogDirTopic;
-import org.apache.kafka.common.message.DescribeLogDirsResponseData;
-import org.apache.kafka.common.message.DescribeUserScramCredentialsRequestData;
 import org.apache.kafka.common.message.DescribeUserScramCredentialsRequestData.UserName;
-import org.apache.kafka.common.message.DescribeUserScramCredentialsResponseData;
-import org.apache.kafka.common.message.ExpireDelegationTokenRequestData;
-import org.apache.kafka.common.message.FindCoordinatorRequestData;
 import org.apache.kafka.common.message.LeaveGroupRequestData.MemberIdentity;
 import org.apache.kafka.common.message.LeaveGroupResponseData.MemberResponse;
-import org.apache.kafka.common.message.ListGroupsRequestData;
-import org.apache.kafka.common.message.ListGroupsResponseData;
 import org.apache.kafka.common.message.ListOffsetsRequestData.ListOffsetsPartition;
 import org.apache.kafka.common.message.ListOffsetsRequestData.ListOffsetsTopic;
 import org.apache.kafka.common.message.ListOffsetsResponseData.ListOffsetsPartitionResponse;
 import org.apache.kafka.common.message.ListOffsetsResponseData.ListOffsetsTopicResponse;
-import org.apache.kafka.common.message.ListPartitionReassignmentsRequestData;
-import org.apache.kafka.common.message.MetadataRequestData;
-import org.apache.kafka.common.message.OffsetCommitRequestData;
 import org.apache.kafka.common.message.OffsetCommitRequestData.OffsetCommitRequestPartition;
 import org.apache.kafka.common.message.OffsetCommitRequestData.OffsetCommitRequestTopic;
 import org.apache.kafka.common.message.OffsetCommitResponseData.OffsetCommitResponsePartition;
 import org.apache.kafka.common.message.OffsetCommitResponseData.OffsetCommitResponseTopic;
-import org.apache.kafka.common.message.OffsetDeleteRequestData;
 import org.apache.kafka.common.message.OffsetDeleteRequestData.OffsetDeleteRequestPartition;
 import org.apache.kafka.common.message.OffsetDeleteRequestData.OffsetDeleteRequestTopic;
 import org.apache.kafka.common.message.OffsetDeleteRequestData.OffsetDeleteRequestTopicCollection;
-import org.apache.kafka.common.message.RenewDelegationTokenRequestData;
-import org.apache.kafka.common.message.UnregisterBrokerRequestData;
-import org.apache.kafka.common.message.UpdateFeaturesRequestData;
 import org.apache.kafka.common.message.UpdateFeaturesResponseData.UpdatableFeatureResult;
 import org.apache.kafka.common.metrics.JmxReporter;
 import org.apache.kafka.common.metrics.KafkaMetricsContext;
@@ -159,84 +127,8 @@ import org.apache.kafka.common.protocol.Errors;
 import org.apache.kafka.common.quota.ClientQuotaAlteration;
 import org.apache.kafka.common.quota.ClientQuotaEntity;
 import org.apache.kafka.common.quota.ClientQuotaFilter;
-import org.apache.kafka.common.requests.AbstractRequest;
-import org.apache.kafka.common.requests.AbstractResponse;
-import org.apache.kafka.common.requests.AlterClientQuotasRequest;
-import org.apache.kafka.common.requests.AlterClientQuotasResponse;
-import org.apache.kafka.common.requests.AlterConfigsRequest;
-import org.apache.kafka.common.requests.AlterConfigsResponse;
-import org.apache.kafka.common.requests.AlterPartitionReassignmentsRequest;
-import org.apache.kafka.common.requests.AlterPartitionReassignmentsResponse;
-import org.apache.kafka.common.requests.AlterReplicaLogDirsRequest;
-import org.apache.kafka.common.requests.AlterReplicaLogDirsResponse;
-import org.apache.kafka.common.requests.AlterUserScramCredentialsRequest;
-import org.apache.kafka.common.requests.AlterUserScramCredentialsResponse;
-import org.apache.kafka.common.requests.ApiError;
-import org.apache.kafka.common.requests.ApiVersionsRequest;
-import org.apache.kafka.common.requests.ApiVersionsResponse;
-import org.apache.kafka.common.requests.CreateAclsRequest;
-import org.apache.kafka.common.requests.CreateAclsResponse;
-import org.apache.kafka.common.requests.CreateDelegationTokenRequest;
-import org.apache.kafka.common.requests.CreateDelegationTokenResponse;
-import org.apache.kafka.common.requests.CreatePartitionsRequest;
-import org.apache.kafka.common.requests.CreatePartitionsResponse;
-import org.apache.kafka.common.requests.CreateTopicsRequest;
-import org.apache.kafka.common.requests.CreateTopicsResponse;
-import org.apache.kafka.common.requests.DeleteAclsRequest;
-import org.apache.kafka.common.requests.DeleteAclsResponse;
-import org.apache.kafka.common.requests.DeleteGroupsRequest;
-import org.apache.kafka.common.requests.DeleteGroupsResponse;
-import org.apache.kafka.common.requests.DeleteRecordsRequest;
-import org.apache.kafka.common.requests.DeleteRecordsResponse;
-import org.apache.kafka.common.requests.DeleteTopicsRequest;
-import org.apache.kafka.common.requests.DeleteTopicsResponse;
-import org.apache.kafka.common.requests.DescribeAclsRequest;
-import org.apache.kafka.common.requests.DescribeAclsResponse;
-import org.apache.kafka.common.requests.DescribeClientQuotasRequest;
-import org.apache.kafka.common.requests.DescribeClientQuotasResponse;
-import org.apache.kafka.common.requests.DescribeClusterRequest;
-import org.apache.kafka.common.requests.DescribeClusterResponse;
-import org.apache.kafka.common.requests.DescribeConfigsRequest;
-import org.apache.kafka.common.requests.DescribeConfigsResponse;
-import org.apache.kafka.common.requests.DescribeDelegationTokenRequest;
-import org.apache.kafka.common.requests.DescribeDelegationTokenResponse;
-import org.apache.kafka.common.requests.DescribeGroupsRequest;
-import org.apache.kafka.common.requests.DescribeGroupsResponse;
-import org.apache.kafka.common.requests.DescribeLogDirsRequest;
-import org.apache.kafka.common.requests.DescribeLogDirsResponse;
-import org.apache.kafka.common.requests.DescribeUserScramCredentialsRequest;
-import org.apache.kafka.common.requests.DescribeUserScramCredentialsResponse;
-import org.apache.kafka.common.requests.ElectLeadersRequest;
-import org.apache.kafka.common.requests.ElectLeadersResponse;
-import org.apache.kafka.common.requests.ExpireDelegationTokenRequest;
-import org.apache.kafka.common.requests.ExpireDelegationTokenResponse;
-import org.apache.kafka.common.requests.FindCoordinatorRequest;
+import org.apache.kafka.common.requests.*;
 import org.apache.kafka.common.requests.FindCoordinatorRequest.CoordinatorType;
-import org.apache.kafka.common.requests.FindCoordinatorResponse;
-import org.apache.kafka.common.requests.IncrementalAlterConfigsRequest;
-import org.apache.kafka.common.requests.IncrementalAlterConfigsResponse;
-import org.apache.kafka.common.requests.LeaveGroupRequest;
-import org.apache.kafka.common.requests.LeaveGroupResponse;
-import org.apache.kafka.common.requests.ListGroupsRequest;
-import org.apache.kafka.common.requests.ListGroupsResponse;
-import org.apache.kafka.common.requests.ListOffsetsRequest;
-import org.apache.kafka.common.requests.ListOffsetsResponse;
-import org.apache.kafka.common.requests.ListPartitionReassignmentsRequest;
-import org.apache.kafka.common.requests.ListPartitionReassignmentsResponse;
-import org.apache.kafka.common.requests.MetadataRequest;
-import org.apache.kafka.common.requests.MetadataResponse;
-import org.apache.kafka.common.requests.OffsetCommitRequest;
-import org.apache.kafka.common.requests.OffsetCommitResponse;
-import org.apache.kafka.common.requests.OffsetDeleteRequest;
-import org.apache.kafka.common.requests.OffsetDeleteResponse;
-import org.apache.kafka.common.requests.OffsetFetchRequest;
-import org.apache.kafka.common.requests.OffsetFetchResponse;
-import org.apache.kafka.common.requests.RenewDelegationTokenRequest;
-import org.apache.kafka.common.requests.RenewDelegationTokenResponse;
-import org.apache.kafka.common.requests.UnregisterBrokerRequest;
-import org.apache.kafka.common.requests.UnregisterBrokerResponse;
-import org.apache.kafka.common.requests.UpdateFeaturesRequest;
-import org.apache.kafka.common.requests.UpdateFeaturesResponse;
 import org.apache.kafka.common.security.auth.KafkaPrincipal;
 import org.apache.kafka.common.security.scram.internals.ScramFormatter;
 import org.apache.kafka.common.security.token.delegation.DelegationToken;
@@ -268,6 +160,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -4559,4 +4453,200 @@ public class KafkaAdminClient extends AdminClient {
             return subLevelErrors.get(subKey).exception();
         }
     }
+
+//    @Override
+//    public ListProducersResult listProducers(ListProducersOptions options) {
+//        final KafkaFutureImpl<List<ListProducersResult.ProducerInfo>> future = new KafkaFutureImpl<>();
+//        List<ListProducersResult.ProducerInfo> producerInfos = new ArrayList<>();
+//
+//        ListProducersRequest.Builder builder = new ListProducersRequest.Builder(new ArrayList<>(options.topics()));
+//        final long now = time.milliseconds();
+//        final long deadline = calcDeadlineMs(now, options.timeoutMs());
+//        runnable.call(new Call("listProducers", deadline, new LeastLoadedNodeProvider()) {
+//            @Override
+//            AbstractRequest.Builder<?> createRequest(int timeoutMs) {
+//                return builder;
+//            }
+//
+//            @Override
+//            void handleResponse(AbstractResponse abstractResponse) {
+//                ListProducersResponse response = (ListProducersResponse) abstractResponse;
+//                for (ListProducersResponseData.ProducerDescription info : response.data().producers()) {
+//                    List<ListProducersResult.ProducerTopic> topics = info.topics().stream()
+//                            .map(tp -> new ListProducersResult.ProducerTopic(tp.topicName(), tp.partition(), tp.brokerId()))
+//                            .collect(Collectors.toList());
+//
+//                    producerInfos.add(new ListProducersResult.ProducerInfo(
+//                            info.clientId(),
+//                            info.connectionId(),
+//                            info.userName(),
+//                            info.securityProtocol(),
+//                            info.clientHost(),
+//                            topics, info.brokerId(), info.acks(), info.timeoutMs()
+//                    ));
+//                }
+//                future.complete(producerInfos);
+//            }
+//
+//            @Override
+//            void handleFailure(Throwable throwable) {
+//                future.completeExceptionally(throwable);
+//            }
+//        }, now);
+//
+//        return new ListProducersResult(future);
+//    }
+
+
+    @Override
+    public ListProducersResult listProducers(ListProducersOptions options) {
+        final KafkaFutureImpl<List<ListProducersResult.ProducerInfo>> future = new KafkaFutureImpl<>();
+        List<ListProducersResult.ProducerInfo> producerInfos = new ArrayList<>();
+
+        final long now = time.milliseconds();
+        final long deadline = calcDeadlineMs(now, options.timeoutMs());
+
+        runnable.call(new Call("findAllBrokers", deadline, new LeastLoadedNodeProvider()) {
+                          @Override
+                          MetadataRequest.Builder createRequest(int timeoutMs) {
+                              return new MetadataRequest.Builder(new MetadataRequestData()
+                                      .setTopics(Collections.emptyList())
+                                      .setAllowAutoTopicCreation(true));
+                          }
+                          @Override
+                          void handleResponse(AbstractResponse abstractResponse) {
+                              MetadataResponse metadataResponse = (MetadataResponse) abstractResponse;
+                              Collection<Node> nodes = metadataResponse.brokers();
+                              if (nodes.isEmpty())
+                                  throw new StaleMetadataException("Metadata fetch failed due to missing broker list");
+
+                              final AtomicInteger remainingResponses = new AtomicInteger(nodes.size());
+                              HashSet<Node> allNodes = new HashSet<>(nodes);
+
+                              for (final Node node : allNodes) {
+                                  final long nowList = time.milliseconds();
+                                  runnable.call(new Call("listProducers", deadline, new ConstantNodeIdProvider(node.id())) {
+
+                                      @Override
+                                      AbstractRequest.Builder<?> createRequest(int timeoutMs) {
+                                          return new ListProducersRequest.Builder(new ArrayList<>(options.topics()));
+                                      }
+
+                                      @Override
+                                      void handleResponse(AbstractResponse abstractResponse) {
+                                          ListProducersResponse response = (ListProducersResponse) abstractResponse;
+                                          synchronized (future) {
+
+                                              for (ListProducersResponseData.ProducerDescription info : response.data().producers()) {
+                                                  List<ListProducersResult.ProducerTopic> topics = info.topics().stream()
+                                                          .map(tp -> new ListProducersResult.ProducerTopic(tp.topicName(), tp.partition(), tp.brokerId()))
+                                                          .collect(Collectors.toList());
+
+                                                  producerInfos.add(new ListProducersResult.ProducerInfo(
+                                                          info.clientId(), info.connectionId(), info.userName(),
+                                                          info.securityProtocol(), info.clientHost(), topics,
+                                                          info.brokerId(), info.acks(), info.timeoutMs()
+                                                  ));
+                                              }
+                                          }
+                                          if (remainingResponses.decrementAndGet() == 0) {
+                                              future.complete(producerInfos);
+                                          }
+                                      }
+
+                                      @Override
+                                      void handleFailure(Throwable throwable) {
+                                          if (remainingResponses.decrementAndGet() == 0) {
+                                              future.completeExceptionally(throwable);
+                                          }
+                                      }
+
+                                  }, nowList);
+                              }
+
+                          }
+                          @Override
+                          void handleFailure(Throwable throwable) {
+                              future.completeExceptionally(throwable);
+                          }
+                      }
+                , now);
+
+        return new ListProducersResult(future);
+    }
+
+    @Override
+    public ListConsumersResult listConsumers(ListConsumersOptions options) {
+        final KafkaFutureImpl<List<ListConsumersResult.ConsumerInfo>> future = new KafkaFutureImpl<>();
+        List<ListConsumersResult.ConsumerInfo> consumerInfos = new ArrayList<>();
+
+        final long now = time.milliseconds();
+        final long deadline = calcDeadlineMs(now, options.timeoutMs());
+
+        runnable.call(new Call("findAllBrokers", deadline, new LeastLoadedNodeProvider()) {
+              @Override
+              MetadataRequest.Builder createRequest(int timeoutMs) {
+                  return new MetadataRequest.Builder(new MetadataRequestData()
+                          .setTopics(Collections.emptyList())
+                          .setAllowAutoTopicCreation(true));
+              }
+            @Override
+            void handleResponse(AbstractResponse abstractResponse) {
+                MetadataResponse metadataResponse = (MetadataResponse) abstractResponse;
+                Collection<Node> nodes = metadataResponse.brokers();
+                if (nodes.isEmpty())
+                    throw new StaleMetadataException("Metadata fetch failed due to missing broker list");
+
+                final AtomicInteger remainingResponses = new AtomicInteger(nodes.size());
+                HashSet<Node> allNodes = new HashSet<>(nodes);
+
+                for (final Node node : allNodes) {
+                    final long nowList = time.milliseconds();
+                    runnable.call(new Call("listConsumers", deadline, new ConstantNodeIdProvider(node.id())) {
+
+                        @Override
+                        AbstractRequest.Builder<?> createRequest(int timeoutMs) {
+                            return new ListConsumersRequest.Builder(new ArrayList<>(options.topics()));
+                        }
+
+                        @Override
+                        void handleResponse(AbstractResponse abstractResponse) {
+                            ListConsumersResponse response = (ListConsumersResponse) abstractResponse;
+                            synchronized (future) {
+
+                                for (ListConsumersResponseData.ConsumerDescription info : response.data().consumers()) {
+                                    List<ListConsumersResult.ConsumerTopic> topics = info.topics().stream()
+                                            .map(tp -> new ListConsumersResult.ConsumerTopic(tp.topicName(), tp.partition(), tp.brokerId()))
+                                            .collect(Collectors.toList());
+
+                                    consumerInfos.add(new ListConsumersResult.ConsumerInfo(info.clientId(), info.connectionId(), info.userName(),
+                                            info.securityProtocol(), info.clientHost(), topics, info.brokerId(), info.maxWaitMs(), info.minBytes(), info.maxBytes()));
+                                }
+                            }
+                            if (remainingResponses.decrementAndGet() == 0) {
+                                future.complete(consumerInfos);
+                            }
+                        }
+
+                        @Override
+                        void handleFailure(Throwable throwable) {
+                            if (remainingResponses.decrementAndGet() == 0) {
+                                future.completeExceptionally(throwable);
+                            }
+                        }
+
+                    }, nowList);
+                }
+
+            }
+              @Override
+              void handleFailure(Throwable throwable) {
+                  future.completeExceptionally(throwable);
+              }
+            }
+        , now);
+
+        return new ListConsumersResult(future);
+    }
+
 }

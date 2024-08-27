@@ -879,6 +879,16 @@ public class MockAdminClient extends AdminClient {
     }
 
     @Override
+    public ListProducersResult listProducers(ListProducersOptions options) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    @Override
+    public ListConsumersResult listConsumers(ListConsumersOptions options) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    @Override
     synchronized public void close(Duration timeout) {}
 
     public synchronized void updateBeginningOffsets(Map<TopicPartition, Long> newOffsets) {

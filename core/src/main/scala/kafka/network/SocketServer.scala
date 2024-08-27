@@ -38,6 +38,7 @@ import kafka.utils.Implicits._
 import kafka.utils._
 import org.apache.kafka.common.config.ConfigException
 import org.apache.kafka.common.config.internals.QuotaConfigs
+import org.apache.kafka.common.client.ClientState
 import org.apache.kafka.common.errors.InvalidRequestException
 import org.apache.kafka.common.memory.{MemoryPool, SimpleMemoryPool}
 import org.apache.kafka.common.metrics._
@@ -822,6 +823,10 @@ private[kafka] class Processor(val id: Int,
   private val inflightResponses = mutable.Map[String, RequestChannel.Response]()
   private val responseQueue = new LinkedBlockingDeque[RequestChannel.Response]()
 
+  private val producerClientInfoMap = ClientState.getInstance().getProducerDescriptionMap();
+  private val consumerClientInfoMap = ClientState.getInstance().getConsumerDescriptionMap();
+
+
   private[kafka] val metricTags = mutable.LinkedHashMap(
     ListenerMetricTag -> listenerName.value,
     NetworkProcessorMetricTag -> id.toString
@@ -1097,8 +1102,13 @@ private[kafka] class Processor(val id: Int,
         inflightResponses.remove(connectionId).foreach(updateRequestMetrics)
         // the channel has been closed by the selector but the quotas still need to be updated
         connectionQuotas.dec(listenerName, InetAddress.getByName(remoteHost))
+        producerClientInfoMap.remove(connectionId)
+        consumerClientInfoMap.remove(connectionId)
       } catch {
-        case e: Throwable => processException(s"Exception while processing disconnection of $connectionId", e)
+        case e: Throwable =>
+          producerClientInfoMap.remove(connectionId)
+          consumerClientInfoMap.remove(connectionId)
+          processException(s"Exception while processing disconnection of $connectionId", e)
       }
     }
   }
@@ -1107,6 +1117,8 @@ private[kafka] class Processor(val id: Int,
     if (connectionQuotas.maxConnectionsExceeded(listenerName)) {
       val channel = selector.lowestPriorityChannel()
       if (channel != null)
+        producerClientInfoMap.remove(channel.id)
+        consumerClientInfoMap.remove(channel.id)
         close(channel.id)
     }
   }

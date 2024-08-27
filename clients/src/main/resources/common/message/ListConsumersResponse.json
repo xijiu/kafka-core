@@ -1,0 +1,96 @@
+{
+  "apiKey": 1000,
+  "type": "response",
+  "name": "ListConsumersResponse",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "ThrottleTimeMs",
+      "type": "int32",
+      "versions": "1+",
+      "ignorable": true,
+      "about": "The duration in milliseconds for which the request was throttled due to a quota violation, or zero if the request did not violate any quota."
+    },
+    {
+      "name": "ErrorCode",
+      "type": "int16",
+      "versions": "0+",
+      "about": "The error code, or 0 if there was no error."
+    },
+    {
+      "name": "consumers",
+      "type": "[]ConsumerDescription",
+      "versions": "0+",
+      "fields": [
+        {
+          "name": "topics",
+          "type": "[]ConsumerTopic",
+          "versions": "0+",
+          "fields": [
+            {
+              "name": "topicName",
+              "type": "string",
+              "versions": "0+"
+            },
+            {
+              "name": "partition",
+              "type": "int32",
+              "versions": "0+"
+            },
+            {
+              "name": "brokerId",
+              "type": "int32",
+              "versions": "0+"
+            }
+          ]
+        },
+        {
+          "name": "clientId",
+          "type": "string",
+          "versions": "0+"
+        },
+        {
+          "name": "connectionId",
+          "type": "string",
+          "versions": "0+"
+        },
+        {
+          "name": "userName",
+          "type": "string",
+          "versions": "0+"
+        },
+        {
+          "name": "clientHost",
+          "type": "string",
+          "versions": "0+"
+        },
+        {
+          "name": "securityProtocol",
+          "type": "string",
+          "versions": "0+"
+        },
+        {
+          "name": "maxWaitMs",
+          "type": "int32",
+          "versions": "0+"
+        },
+        {
+          "name": "minBytes",
+          "type": "int32",
+          "versions": "0+"
+        },
+        {
+          "name": "maxBytes",
+          "type": "int32",
+          "versions": "0+"
+        },
+        {
+          "name": "brokerId",
+          "type": "int32",
+          "versions": "0+"
+        }
+      ]
+    }
+  ]
+}
