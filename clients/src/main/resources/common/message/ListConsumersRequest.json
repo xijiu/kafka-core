@@ -1,0 +1,15 @@
+{
+  "apiKey": 1000,
+  "type": "request",
+  "listeners": ["zkBroker", "broker"],
+  "name": "ListConsumersRequest",
+  "validVersions": "0",
+  "flexibleVersions": "0+",
+  "fields": [
+    {
+      "name": "topics",
+      "type": "[]string",
+      "versions": "0+"
+    }
+  ]
+}

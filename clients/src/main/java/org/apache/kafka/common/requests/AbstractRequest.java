@@ -160,6 +160,10 @@ public abstract class AbstractRequest implements AbstractRequestResponse {
                 return FetchRequest.parse(buffer, apiVersion);
             case LIST_OFFSETS:
                 return ListOffsetsRequest.parse(buffer, apiVersion);
+            case LIST_PRODUCERS:
+                return ListProducersRequest.parse(buffer, apiVersion);
+            case LIST_CONSUMERS:
+                return ListConsumersRequest.parse(buffer, apiVersion);
             case METADATA:
                 return MetadataRequest.parse(buffer, apiVersion);
             case OFFSET_COMMIT:

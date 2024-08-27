@@ -23,7 +23,6 @@ import java.util
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.{Collections, Optional}
-
 import kafka.admin.AdminUtils
 import kafka.api.{ApiVersion, ElectLeadersRequestOps, KAFKA_0_11_0_IV0, KAFKA_2_3_IV0}
 import kafka.common.OffsetAndMetadata
@@ -61,7 +60,7 @@ import org.apache.kafka.common.message.ListOffsetsResponseData.{ListOffsetsParti
 import org.apache.kafka.common.message.MetadataResponseData.{MetadataResponsePartition, MetadataResponseTopic}
 import org.apache.kafka.common.message.OffsetForLeaderEpochRequestData.OffsetForLeaderTopic
 import org.apache.kafka.common.message.OffsetForLeaderEpochResponseData.{EpochEndOffset, OffsetForLeaderTopicResult, OffsetForLeaderTopicResultCollection}
-import org.apache.kafka.common.message.{AddOffsetsToTxnResponseData, AlterClientQuotasResponseData, AlterConfigsResponseData, AlterPartitionReassignmentsResponseData, AlterReplicaLogDirsResponseData, CreateAclsResponseData, CreatePartitionsResponseData, CreateTopicsResponseData, DeleteAclsResponseData, DeleteGroupsResponseData, DeleteRecordsResponseData, DeleteTopicsResponseData, DescribeAclsResponseData, DescribeClientQuotasResponseData, DescribeClusterResponseData, DescribeConfigsResponseData, DescribeGroupsResponseData, DescribeLogDirsResponseData, DescribeProducersResponseData, EndTxnResponseData, ExpireDelegationTokenResponseData, FindCoordinatorResponseData, HeartbeatResponseData, InitProducerIdResponseData, JoinGroupResponseData, LeaveGroupResponseData, ListGroupsResponseData, ListOffsetsResponseData, ListPartitionReassignmentsResponseData, OffsetCommitRequestData, OffsetCommitResponseData, OffsetDeleteResponseData, OffsetForLeaderEpochResponseData, RenewDelegationTokenResponseData, SaslAuthenticateResponseData, SaslHandshakeResponseData, StopReplicaResponseData, SyncGroupResponseData, UpdateMetadataResponseData}
+import org.apache.kafka.common.message.{AddOffsetsToTxnResponseData, AlterClientQuotasResponseData, AlterConfigsResponseData, AlterPartitionReassignmentsResponseData, AlterReplicaLogDirsResponseData, CreateAclsResponseData, CreatePartitionsResponseData, CreateTopicsResponseData, DeleteAclsResponseData, DeleteGroupsResponseData, DeleteRecordsResponseData, DeleteTopicsResponseData, DescribeAclsResponseData, DescribeClientQuotasResponseData, DescribeClusterResponseData, DescribeConfigsResponseData, DescribeGroupsResponseData, DescribeLogDirsResponseData, DescribeProducersResponseData, EndTxnResponseData, ExpireDelegationTokenResponseData, FindCoordinatorResponseData, HeartbeatResponseData, InitProducerIdResponseData, JoinGroupResponseData, LeaveGroupResponseData, ListConsumersResponseData, ListGroupsResponseData, ListOffsetsResponseData, ListPartitionReassignmentsResponseData, ListProducersResponseData, OffsetCommitRequestData, OffsetCommitResponseData, OffsetDeleteResponseData, OffsetForLeaderEpochResponseData, RenewDelegationTokenResponseData, SaslAuthenticateResponseData, SaslHandshakeResponseData, StopReplicaResponseData, SyncGroupResponseData, UpdateMetadataResponseData}
 import org.apache.kafka.common.metrics.Metrics
 import org.apache.kafka.common.network.{ListenerName, Send}
 import org.apache.kafka.common.protocol.{ApiKeys, Errors}
@@ -88,6 +87,9 @@ import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
 import kafka.coordinator.group.GroupOverview
 import kafka.server.metadata.ConfigRepository
+import org.apache.kafka.common.client.ClientState
+import org.apache.kafka.common.message.ListConsumersResponseData.ConsumerDescription
+import org.apache.kafka.common.message.ListProducersResponseData.ProducerDescription
 
 /**
  * Logic to handle the various Kafka requests
@@ -121,6 +123,9 @@ class KafkaApis(val requestChannel: RequestChannel,
 
   val authHelper = new AuthHelper(authorizer)
   val requestHelper = new RequestHandlerHelper(requestChannel, quotas, time, logIdent)
+
+  val producerMap = ClientState.getInstance().getProducerDescriptionMap.asScala
+  val consumerMap = ClientState.getInstance().getConsumerDescriptionMap.asScala
 
   def close(): Unit = {
     alterAclsPurgatory.shutdown()
@@ -221,6 +226,8 @@ class KafkaApis(val requestChannel: RequestChannel,
         case ApiKeys.ENVELOPE => handleEnvelope(request)
         case ApiKeys.DESCRIBE_CLUSTER => handleDescribeCluster(request)
         case ApiKeys.DESCRIBE_PRODUCERS => handleDescribeProducersRequest(request)
+        case ApiKeys.LIST_PRODUCERS => handleListProducersRequest(request)
+        case ApiKeys.LIST_CONSUMERS => handleListConsumersRequest(request)
         case ApiKeys.UNREGISTER_BROKER => maybeForwardToController(request, handleUnregisterBrokerRequest)
         case _ => throw new IllegalStateException(s"No handler for request api key ${request.header.apiKey}")
       }
@@ -236,6 +243,46 @@ class KafkaApis(val requestChannel: RequestChannel,
       if (request.apiLocalCompleteTimeNanos < 0)
         request.apiLocalCompleteTimeNanos = time.nanoseconds
     }
+  }
+
+  def handleListProducersRequest(request: RequestChannel.Request): Unit = {
+
+    val responseBody = new ListProducersResponseData()
+      .setProducers(fetchProducerInfos().asJava)
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      new ListProducersResponse(responseBody)
+    })
+  }
+
+  private def fetchProducerInfos(): List[ListProducersResponseData.ProducerDescription] = {
+    val producerInfoList = mutable.Set[ListProducersResponseData.ProducerDescription]()
+    producerMap.foreach {
+        case (_, producerDescription) =>
+          if (producerDescription != null)
+            producerInfoList.add(producerDescription)
+    }
+    producerInfoList.toList
+  }
+
+  def handleListConsumersRequest(request: RequestChannel.Request): Unit = {
+
+    val responseBody = new ListConsumersResponseData()
+      .setConsumers(fetchConsumerInfos().asJava)
+
+    requestHelper.sendResponseMaybeThrottle(request, _ => {
+      new ListConsumersResponse(responseBody)
+    })
+  }
+
+  private def fetchConsumerInfos(): List[ListConsumersResponseData.ConsumerDescription] = {
+    val consumerInfoList = mutable.Set[ListConsumersResponseData.ConsumerDescription]()
+    consumerMap.foreach {
+      case (_, consumerDescription) =>
+        if (consumerDescription != null)
+          consumerInfoList.add(consumerDescription)
+    }
+    consumerInfoList.toList
   }
 
   def handleLeaderAndIsrRequest(request: RequestChannel.Request): Unit = {
@@ -545,8 +592,19 @@ class KafkaApis(val requestChannel: RequestChannel,
     val authorizedTopics = authHelper.filterByAuthorized(request.context, WRITE, TOPIC,
       produceRequest.data().topicData().asScala)(_.name())
 
-    produceRequest.data.topicData.forEach(topic => topic.partitionData.forEach { partition =>
+    val producerClientInfo = producerMap.getOrElse(request.context.connectionId, new ProducerDescription())
+    val producerTopicSet = producerClientInfo.topics
+
+    produceRequest.data.topicData.parallelStream().forEach(topic => topic.partitionData.forEach { partition =>
       val topicPartition = new TopicPartition(topic.name, partition.index)
+      val producerTopic = new ListProducersResponseData.ProducerTopic()
+      producerTopic.setTopicName(topic.name)
+      producerTopic.setPartition(partition.index)
+      producerTopic.setBrokerId(this.config.brokerId)
+      if (!producerTopicSet.contains(producerTopic)){
+        producerTopicSet.add(producerTopic)
+      }
+
       // This caller assumes the type is MemoryRecords and that is true on current serialization
       // We cast the type to avoid causing big change to code base.
       // https://issues.apache.org/jira/browse/KAFKA-10698
@@ -637,6 +695,17 @@ class KafkaApis(val requestChannel: RequestChannel,
     if (authorizedRequestInfo.isEmpty)
       sendResponseCallback(Map.empty)
     else {
+      producerClientInfo.setClientId(request.header.clientId)
+      producerClientInfo.setConnectionId(request.context.connectionId)
+      producerClientInfo.setClientHost(request.session.clientAddress.getHostAddress.stripPrefix("/"))
+      producerClientInfo.setUserName(request.session.sanitizedUser)
+      producerClientInfo.setTopics(producerTopicSet)
+      producerClientInfo.setBrokerId(brokerId)
+      producerClientInfo.setAcks(produceRequest.acks().toString)
+      producerClientInfo.setTimeoutMs(produceRequest.timeout())
+      producerClientInfo.setSecurityProtocol(request.context.securityProtocol.name)
+      producerMap.put(request.context.connectionId, producerClientInfo)
+
       val internalTopicsAllowed = request.header.clientId == AdminUtils.AdminClientId
 
       // call the replica manager to append messages to the replicas
@@ -687,6 +756,10 @@ class KafkaApis(val requestChannel: RequestChannel,
 
     val erroneous = mutable.ArrayBuffer[(TopicPartition, FetchResponse.PartitionData[Records])]()
     val interesting = mutable.ArrayBuffer[(TopicPartition, FetchRequest.PartitionData)]()
+
+    val consumerClientInfo = consumerMap.getOrElse(request.context.connectionId, new ConsumerDescription())
+    val consumerTopicSet = consumerClientInfo.topics
+
     if (fetchRequest.isFromFollower) {
       // The follower must have ClusterAction on ClusterResource in order to fetch partition data.
       if (authHelper.authorize(request.context, CLUSTER_ACTION, CLUSTER, CLUSTER_NAME)) {
@@ -714,7 +787,17 @@ class KafkaApis(val requestChannel: RequestChannel,
         else if (!metadataCache.contains(topicPartition))
           erroneous += topicPartition -> errorResponse(Errors.UNKNOWN_TOPIC_OR_PARTITION)
         else
-          interesting += (topicPartition -> data)
+          {
+            interesting += (topicPartition -> data)
+            val consumerTopic = new ListConsumersResponseData.ConsumerTopic()
+            consumerTopic.setTopicName(topicPartition.topic)
+            consumerTopic.setPartition(topicPartition.partition())
+            consumerTopic.setBrokerId(this.config.brokerId)
+            if (!consumerTopicSet.contains(consumerTopic)){
+              consumerTopicSet.add(consumerTopic)
+            }
+
+          }
       }
     }
 
@@ -906,6 +989,20 @@ class KafkaApis(val requestChannel: RequestChannel,
     if (interesting.isEmpty)
       processResponseCallback(Seq.empty)
     else {
+      if (!fetchRequest.isFromFollower)
+        {
+          consumerClientInfo.setClientId(clientId)
+          consumerClientInfo.setConnectionId(request.context.connectionId)
+          consumerClientInfo.setClientHost(request.session.clientAddress.getHostAddress.stripPrefix("/"))
+          consumerClientInfo.setUserName(request.session.sanitizedUser)
+          consumerClientInfo.setTopics(consumerTopicSet)
+          consumerClientInfo.setBrokerId(this.brokerId)
+          consumerClientInfo.setMaxWaitMs(fetchRequest.maxWait())
+          consumerClientInfo.setMinBytes(fetchMinBytes)
+          consumerClientInfo.setMaxBytes(fetchMaxBytes)
+          consumerClientInfo.setSecurityProtocol(request.context.securityProtocol.name)
+          consumerMap.put(request.context.connectionId, consumerClientInfo)
+        }
       // call the replica manager to fetch messages from the local replica
       replicaManager.fetchMessages(
         fetchRequest.maxWait.toLong,

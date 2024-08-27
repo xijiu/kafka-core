@@ -876,6 +876,19 @@ public interface Admin extends AutoCloseable {
         return listConsumerGroups(new ListConsumerGroupsOptions());
     }
 
+
+    ListProducersResult listProducers(ListProducersOptions options);
+
+    default ListProducersResult listProducers() {
+        return listProducers(new ListProducersOptions());
+    }
+
+    ListConsumersResult listConsumers(ListConsumersOptions options);
+
+    default ListConsumersResult listConsumers() {
+        return listConsumers(new ListConsumersOptions());
+    }
+
     /**
      * List the consumer group offsets available in the cluster.
      *

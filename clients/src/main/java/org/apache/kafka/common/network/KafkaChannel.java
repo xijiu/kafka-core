@@ -16,9 +16,14 @@
  */
 package org.apache.kafka.common.network;
 
+import org.apache.kafka.common.client.ClientState;
+import org.apache.kafka.common.client.ConsumerClientInfo;
+import org.apache.kafka.common.client.ProducerClientInfo;
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.SslAuthenticationException;
 import org.apache.kafka.common.memory.MemoryPool;
+import org.apache.kafka.common.message.ListConsumersResponseData;
+import org.apache.kafka.common.message.ListProducersResponseData;
 import org.apache.kafka.common.security.auth.KafkaPrincipal;
 import org.apache.kafka.common.security.auth.KafkaPrincipalSerde;
 import org.apache.kafka.common.utils.Utils;
@@ -29,7 +34,9 @@ import java.net.Socket;
 import java.net.SocketAddress;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.SocketChannel;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
