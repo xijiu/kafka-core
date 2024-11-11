@@ -83,8 +83,8 @@ object KafkaForSingleClusterTest extends Logging {
   def main(args: Array[String]): Unit = {
     var newArgs = args
     if (ToolsUtils.isMac) {
-      newArgs = Array("/Users/likangning/product/kafka-core/config/server.properties")
-      ToolsUtils.loadLog4jConfigurations("/Users/likangning/product/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka1")
+      newArgs = Array("/Users/likangning/company/kafka/kafka-core/config/server.properties")
+      ToolsUtils.loadLog4jConfigurations("/Users/likangning/company/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka1")
       if (ToolsUtils.isDeveloperSean) {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
