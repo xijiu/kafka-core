@@ -26,6 +26,9 @@ import javax.security.auth.spi.LoginModule;
 
 public class PlainLoginModule implements LoginModule {
 
+    // 所有的密文的前缀
+    private static final String CIPHERTEXT_PREFIX = "__CIPHER__";
+
     private static final String USERNAME_CONFIG = "username";
     private static final String PASSWORD_CONFIG = "password";
 
@@ -40,7 +43,26 @@ public class PlainLoginModule implements LoginModule {
             subject.getPublicCredentials().add(username);
         String password = (String) options.get(PASSWORD_CONFIG);
         if (password != null)
-            subject.getPrivateCredentials().add(password);
+            subject.getPrivateCredentials().add(toPlaintext(password));
+    }
+
+    /**
+     * 如果是密文，则将其转换为明文后返回
+     * 如果是明文，直接返回
+     *
+     * @param ciphertext    密文
+     * @return  明文
+     */
+    private String toPlaintext(String ciphertext) {
+        if (ciphertext == null || ciphertext.isEmpty()) {
+            return ciphertext;
+        }
+        if (ciphertext.startsWith(CIPHERTEXT_PREFIX)) {
+            String pureCiphertext = ciphertext.substring(CIPHERTEXT_PREFIX.length());
+            return CecAesUtil.secDecode(pureCiphertext);
+        } else {
+            return ciphertext;
+        }
     }
 
     @Override
