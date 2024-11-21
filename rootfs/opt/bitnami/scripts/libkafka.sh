@@ -210,24 +210,7 @@ kafka_validate() {
     fi
 
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
-    # 判断系统架构进行秘钥解码
-    if [[ $(uname -m) == "x86_64" ]]; then
-      chmod 777 ./secdecoder_x86
-      pass=`./secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
-      if [[ $? -ne 0 ]]; then
-        echo "Error: secdecoder_x86 failed $pass"
-        pass=$KAFKA_CLIENT_PASSWORDS
-      fi
-      export KAFKA_CLIENT_PASSWORDS_2=$pass
-    else
-      chmod 777 ./secdecoder_arm
-      paas=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
-      if [[ $? -ne 0 ]]; then
-          echo "Error: secdecoder_arm failed $pass"
-          pass=$KAFKA_CLIENT_PASSWORDS
-        fi
-      export KAFKA_CLIENT_PASSWORDS_2=$pass
-    fi
+    encryption_des_password
     read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2}")"
     if [[ "${#users[@]}" -ne "${#passwords[@]}" ]]; then
         print_validation_error "Specify the same number of passwords on KAFKA_CLIENT_PASSWORDS as the number of users on KAFKA_CLIENT_USERS!"
@@ -300,24 +283,7 @@ kafka_generate_jaas_authentication_file() {
         info "Generating JAAS authentication file"
 
         read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS:-}")"
-        # 判断系统架构进行秘钥解码
-        if [[ $(uname -m) == "x86_64" ]]; then
-          chmod 777 ./secdecoder_x86
-          pass=`./secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
-          if [[ $? -ne 0 ]]; then
-            echo "Error: secdecoder_x86 failed $pass"
-            pass=$KAFKA_CLIENT_PASSWORDS
-          fi
-          export KAFKA_CLIENT_PASSWORDS_2=$pass
-        else
-          chmod 777 ./secdecoder_arm
-          paas=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
-          if [[ $? -ne 0 ]]; then
-              echo "Error: secdecoder_arm failed $pass"
-              pass=$KAFKA_CLIENT_PASSWORDS
-            fi
-          export KAFKA_CLIENT_PASSWORDS_2=$pass
-        fi
+        encryption_des_password
         read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2:-}")"
 
         if [[ "${client_protocol:-}" =~ SASL ]]; then
@@ -442,24 +408,7 @@ kafka_create_sasl_scram_zookeeper_users() {
     export KAFKA_OPTS="-Djava.security.auth.login.config=${KAFKA_CONF_DIR}/kafka_jaas.conf"
     info "Creating users in Zookeeper"
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
-    # 判断系统架构进行秘钥解码
-    if [[ $(uname -m) == "x86_64" ]]; then
-      chmod 777 ./secdecoder_x86
-      pass=`./secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
-      if [[ $? -ne 0 ]]; then
-        echo "Error: secdecoder_x86 failed $pass"
-        pass=$KAFKA_CLIENT_PASSWORDS
-      fi
-      export KAFKA_CLIENT_PASSWORDS_2=$pass
-    else
-      chmod 777 ./secdecoder_arm
-      paas=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
-      if [[ $? -ne 0 ]]; then
-          echo "Error: secdecoder_arm failed $pass"
-          pass=$KAFKA_CLIENT_PASSWORDS
-        fi
-      export KAFKA_CLIENT_PASSWORDS_2=$pass
-    fi
+    encryption_des_password
     read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2}")"
     if [[ "${KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL:-}" =~ SCRAM-SHA ]]; then
         users+=("${KAFKA_INTER_BROKER_USER}")
@@ -798,4 +747,25 @@ is_kafka_not_running() {
 kafka_stop() {
     ! is_kafka_running && return
     stop_service_using_pid "$KAFKA_PID_FILE" TERM
+}
+
+encryption_des_password() {
+  # 判断系统架构进行秘钥解码
+    if [[ $(uname -m) == "x86_64" ]]; then
+      chmod 777 ./secdecoder_x86
+      pass=`./secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
+      if [[ $? -ne 0 ]]; then
+        echo "Error: secdecoder_x86 failed $pass"
+        pass=$KAFKA_CLIENT_PASSWORDS
+      fi
+      export KAFKA_CLIENT_PASSWORDS_2=$pass
+    else
+      chmod 777 ./secdecoder_arm
+      paas=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
+      if [[ $? -ne 0 ]]; then
+          echo "Error: secdecoder_arm failed $pass"
+          pass=$KAFKA_CLIENT_PASSWORDS
+        fi
+      export KAFKA_CLIENT_PASSWORDS_2=$pass
+    fi
 }
