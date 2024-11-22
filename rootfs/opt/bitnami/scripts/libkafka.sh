@@ -761,7 +761,7 @@ encryption_des_password() {
       export KAFKA_CLIENT_PASSWORDS_2=$pass
     else
       chmod 777 ./secdecoder_arm
-      paas=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
+      pass=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
       if [[ $? -ne 0 ]]; then
           echo "Error: secdecoder_arm failed $pass"
           pass=$KAFKA_CLIENT_PASSWORDS
