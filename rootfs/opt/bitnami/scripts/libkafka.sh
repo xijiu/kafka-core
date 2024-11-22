@@ -752,16 +752,16 @@ kafka_stop() {
 encryption_des_password() {
   # 判断系统架构进行秘钥解码
     if [[ $(uname -m) == "x86_64" ]]; then
-      chmod 777 ./secdecoder_x86
-      pass=`./secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
+      chmod 777 /opt/bitnami/scripts/secdecoder_x86
+      pass=`/opt/bitnami/scripts/secdecoder_x86 $KAFKA_CLIENT_PASSWORDS`
       if [[ $? -ne 0 ]]; then
         echo "Error: secdecoder_x86 failed $pass"
         pass=$KAFKA_CLIENT_PASSWORDS
       fi
       export KAFKA_CLIENT_PASSWORDS_2=$pass
     else
-      chmod 777 ./secdecoder_arm
-      pass=`./secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
+      chmod 777 /opt/bitnami/scripts/secdecoder_arm
+      pass=`/opt/bitnami/scripts/secdecoder_arm $KAFKA_CLIENT_PASSWORDS`
       if [[ $? -ne 0 ]]; then
           echo "Error: secdecoder_arm failed $pass"
           pass=$KAFKA_CLIENT_PASSWORDS
