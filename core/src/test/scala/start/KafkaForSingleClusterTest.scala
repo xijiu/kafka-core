@@ -84,7 +84,7 @@ object KafkaForSingleClusterTest extends Logging {
     var newArgs = args
     if (ToolsUtils.isMac) {
       newArgs = Array("/Users/likangning/company/kafka/kafka-core/config/server.properties")
-      ToolsUtils.loadLog4jConfigurations("/Users/likangning/company/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka1")
+      ToolsUtils.loadLog4jConfigurations("/Users/likangning/company/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka4")
       if (ToolsUtils.isDeveloperSean) {
         ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
         newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
@@ -95,9 +95,9 @@ object KafkaForSingleClusterTest extends Logging {
       // args中配置kafka启动配置路径：server.properties
       val serverProps = getPropsFromArgs(newArgs)
       if (ToolsUtils.isMac) {
-        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka1")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka115")
+        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka4")
+        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka4")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka121")
         serverProps.setProperty("federation.mode", "false")
         if (ToolsUtils.isDeveloperSean) {
           serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
