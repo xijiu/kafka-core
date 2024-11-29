@@ -1,4 +1,5 @@
 #!/bin/bash
+set -x
 #
 #
 # Bitnami Kafka library
@@ -210,7 +211,8 @@ kafka_validate() {
     fi
 
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
-    read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS}")"
+    encryption_des_password
+    read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2}")"
     if [[ "${#users[@]}" -ne "${#passwords[@]}" ]]; then
         print_validation_error "Specify the same number of passwords on KAFKA_CLIENT_PASSWORDS as the number of users on KAFKA_CLIENT_USERS!"
     fi
@@ -282,7 +284,8 @@ kafka_generate_jaas_authentication_file() {
         info "Generating JAAS authentication file"
 
         read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS:-}")"
-        read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS:-}")"
+        encryption_des_password
+        read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2:-}")"
 
         if [[ "${client_protocol:-}" =~ SASL ]]; then
             if [[ "${KAFKA_CFG_SASL_ENABLED_MECHANISMS:-}" =~ PLAIN ]]; then
@@ -406,7 +409,8 @@ kafka_create_sasl_scram_zookeeper_users() {
     export KAFKA_OPTS="-Djava.security.auth.login.config=${KAFKA_CONF_DIR}/kafka_jaas.conf"
     info "Creating users in Zookeeper"
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
-    read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS}")"
+    encryption_des_password
+    read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2}")"
     if [[ "${KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL:-}" =~ SCRAM-SHA ]]; then
         users+=("${KAFKA_INTER_BROKER_USER}")
         passwords+=("${KAFKA_INTER_BROKER_PASSWORD}")
@@ -744,4 +748,28 @@ is_kafka_not_running() {
 kafka_stop() {
     ! is_kafka_running && return
     stop_service_using_pid "$KAFKA_PID_FILE" TERM
+}
+
+encryption_des_password() {
+  # 判断系统架构进行秘钥解码
+  pass=$KAFKA_CLIENT_PASSWORDS
+  if [[ $KAFKA_CLIENT_PASSWORDS == __CIPHER__* ]]; then
+      passwordtext=${KAFKA_CLIENT_PASSWORDS:10}
+      if [[ $(uname -m) == "x86_64" ]]; then
+          chmod 777 /opt/bitnami/scripts/secdecoder_x86
+          plaintext=`/opt/bitnami/scripts/secdecoder_x86 $passwordtext`
+          if [[ $? -ne 0 ]]; then
+            echo "Error: secdecoder_x86 failed $passwordtext"
+          fi
+          pass=$plaintext
+      else
+          chmod 777 /opt/bitnami/scripts/secdecoder_arm
+          plaintext=`/opt/bitnami/scripts/secdecoder_arm $passwordtext`
+          if [[ $? -ne 0 ]]; then
+            echo "Error: secdecoder_arm failed $passwordtext"
+          fi
+          pass=$plaintext
+      fi
+  fi
+  export KAFKA_CLIENT_PASSWORDS_2=$pass
 }
