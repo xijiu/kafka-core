@@ -212,7 +212,15 @@ kafka_validate() {
 
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
     encryption_des_password
+    for user in "${users[@]}"
+    do
+      echo "KAFKA client user: $user"
+    done
     read -r -a passwords <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_PASSWORDS_2}")"
+    for password in "${passwords[@]}"
+    do
+      echo "KAFKA client password: $password"
+    done
     if [[ "${#users[@]}" -ne "${#passwords[@]}" ]]; then
         print_validation_error "Specify the same number of passwords on KAFKA_CLIENT_PASSWORDS as the number of users on KAFKA_CLIENT_USERS!"
     fi
