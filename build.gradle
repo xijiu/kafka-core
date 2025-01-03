@@ -215,6 +215,7 @@ subprojects {
       options.compilerArgs << "--release" << minJavaVersion
   }
 
+  // 通过运行这个task，可以将目标jar直接发布至远端maven仓库
   uploadArchives {
     repositories {
       signing {
@@ -224,11 +225,17 @@ subprojects {
           // To test locally, replace mavenUrl in ~/.gradle/gradle.properties to file://localhost/tmp/myRepo/
           mavenDeployer {
               beforeDeployment { MavenDeployment deployment -> signing.signPom(deployment) }
-              repository(url: "${mavenUrl}") {
-                  authentication(userName: "${mavenUsername}", password: "${mavenPassword}")
+              repository(url: "https://nexus.cestc.cn/repository/LCDP/") {
+                  // 这里需要输入maven的账号密码
+                  authentication(userName: "likangning", password: "XXXXXXXX")
               }
               afterEvaluate {
+                  // 指定jar包的groupId
+                  pom.groupId = "com.cecloud.paas.kafka"
+                  // 指定jar包的artifactId
                   pom.artifactId = "${archivesBaseName}"
+                  // 指定jar包的版本
+                  pom.version = "2.8.2.1"
                   pom.project {
                       name 'Apache Kafka'
                       packaging 'jar'
