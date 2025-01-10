@@ -19,8 +19,8 @@ import java.nio.charset.StandardCharsets
 
 buildscript {
   repositories {
-    // mavenCentral()
-    // jcenter()
+    mavenCentral()
+    jcenter()
     maven {
       url "https://nexus.cestc.cn/repository/maven-releases/"
       credentials {
