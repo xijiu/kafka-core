@@ -22,7 +22,7 @@ buildscript {
     mavenCentral()
     jcenter()
     maven {
-      url "https://plugins.gradle.org/m2/"
+      url "https://nexus.cestc.cn/repository/LCDP/"
     }
   }
   apply from: file('gradle/buildscript.gradle'), to: buildscript
