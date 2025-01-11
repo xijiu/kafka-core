@@ -27,6 +27,10 @@ buildscript {
         username = 'lcdp-pub'
         password = 'lcdp-pub@cestc.cn'
       }
+      metadataSources {
+        mavenPom()
+        artifact()
+      }
     }
   }
   // apply from: file('gradle/buildscript.gradle'), to: buildscript
