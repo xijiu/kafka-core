@@ -74,28 +74,28 @@ allprojects {
         artifact()
       }
     }
-    maven {
-      url "https://nexus.cestc.cn/repository/maven-central/"
-      credentials {
-        username = 'lcdp-pub'
-        password = 'lcdp-pub@cestc.cn'
-      }
-      metadataSources {
-        mavenPom()
-        artifact()
-      }
-    }
-    maven {
-      url "https://nexus.cestc.cn/repository/maven-releases/"
-      credentials {
-        username = 'lcdp-pub'
-        password = 'lcdp-pub@cestc.cn'
-      }
-      metadataSources {
-        mavenPom()
-        artifact()
-      }
-    }
+//    maven {
+//      url "https://nexus.cestc.cn/repository/maven-central/"
+//      credentials {
+//        username = 'lcdp-pub'
+//        password = 'lcdp-pub@cestc.cn'
+//      }
+//      metadataSources {
+//        mavenPom()
+//        artifact()
+//      }
+//    }
+//    maven {
+//      url "https://nexus.cestc.cn/repository/maven-releases/"
+//      credentials {
+//        username = 'lcdp-pub'
+//        password = 'lcdp-pub@cestc.cn'
+//      }
+//      metadataSources {
+//        mavenPom()
+//        artifact()
+//      }
+//    }
   }
 
   apply plugin: 'idea'
