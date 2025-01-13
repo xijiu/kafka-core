@@ -21,6 +21,7 @@ buildscript {
   repositories {
 //    mavenCentral()
 //    jcenter()
+    gradlePluginPortal()
     maven {
       url "https://nexus.cestc.cn/repository/LCDP/"
       credentials {
