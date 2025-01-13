@@ -268,7 +268,7 @@ subprojects {
               beforeDeployment { MavenDeployment deployment -> signing.signPom(deployment) }
               repository(url: "https://nexus.cestc.cn/repository/LCDP/") {
                   // 这里需要输入maven的账号密码
-                  authentication(userName: "likangning", password: "XXXXXXXX")
+                  authentication(userName: "lcdp-pub", password: "lcdp-pub@cestc.cn")
               }
               afterEvaluate {
                   // 指定jar包的groupId
