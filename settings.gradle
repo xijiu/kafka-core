@@ -22,8 +22,8 @@ pluginManagement {
                 password = 'lcdp-pub@cestc.cn'
             }
             metadataSources {
-                mavenPom()
-                artifact()
+//                mavenPom()
+//                artifact()
             }
         }
     }

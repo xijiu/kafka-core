@@ -28,8 +28,8 @@ buildscript {
         password = 'lcdp-pub@cestc.cn'
       }
       metadataSources {
-        mavenPom()
-        artifact()
+//        mavenPom()
+//        artifact()
       }
     }
     maven {
@@ -39,8 +39,8 @@ buildscript {
         password = 'lcdp-pub@cestc.cn'
       }
       metadataSources {
-        mavenPom()
-        artifact()
+//        mavenPom()
+//        artifact()
       }
     }
   }
