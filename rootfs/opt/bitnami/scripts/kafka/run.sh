@@ -24,7 +24,7 @@ if [[ "${KAFKA_ZOOKEEPER_PROTOCOL:-}" =~ SSL ]]; then
 fi
 
 if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
-    KRB5_CONFIG_DIR="/opt/${KAFKA_KRB5_CONFIG_FILE_NAME}"
+    KRB5_CONFIG_DIR="/opt/bitnami/kafka/config/${KAFKA_KRB5_CONFIG_FILE_NAME}"
     KERBEROS_CONFIG="-Dzookeeper.sasl.client=false -Djava.security.krb5.conf=${KRB5_CONFIG_DIR}"
     export KAFKA_OPTS="$KAFKA_OPTS $KERBEROS_CONFIG"
     # 添加DEBUG日志，生产环境可以注释掉
