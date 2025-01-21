@@ -305,6 +305,7 @@ EOF
    };
 EOF
         fi
+
         if [[ "${client_protocol:-}" =~ SASL ]] && [[ "${internal_protocol:-}" =~ SASL ]]; then
             if [[ "${KAFKA_CFG_SASL_ENABLED_MECHANISMS:-}" =~ PLAIN ]] && [[ "${KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL:-}" =~ PLAIN ]]; then
                 cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
@@ -315,7 +316,7 @@ KafkaServer {
    user_${KAFKA_INTER_BROKER_USER:-}="${KAFKA_INTER_BROKER_PASSWORD:-}"
 EOF
                 for (( i=0; i<${#users[@]}; i++ )); do
-                    if [[ "$i" -eq "(( ${#users[@]} - 1 ))" ]]; then
+                    if [[ "$i" -eq $(( ${#users[@]} - 1 )) ]]; then
                         cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    user_${users[i]:-}="${passwords[i]:-}";
 EOF
@@ -325,8 +326,10 @@ EOF
 EOF
                     fi
                 done
+            fi
+
             if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
-                mkdir /opt/secrets/kerberos && chmod -R +rw /opt/secrets/kerberos
+                mkdir -p /opt/secrets/kerberos && chmod -R +rw /opt/secrets/kerberos
                 cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    com.sun.security.auth.module.Krb5LoginModule required
    useKeyTab=true
@@ -391,6 +394,7 @@ KafkaServer {
 EOF
             fi
         fi
+
         if [[ "${KAFKA_ZOOKEEPER_PROTOCOL}" =~ SASL ]] && [[ -n "$KAFKA_ZOOKEEPER_USER" ]] && [[ -n "$KAFKA_ZOOKEEPER_PASSWORD" ]]; then
             cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
 Client {
