@@ -316,7 +316,7 @@ KafkaServer {
    user_${KAFKA_INTER_BROKER_USER:-}="${KAFKA_INTER_BROKER_PASSWORD:-}"
 EOF
                 for (( i=0; i<${#users[@]}; i++ )); do
-                    if [[ "$i" -eq $(( ${#users[@]} - 1 )) ]]; then
+                    if [[ "$i" -eq "(( ${#users[@]} - 1 ))" ]]; then
                         cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    user_${users[i]:-}="${passwords[i]:-}";
 EOF
@@ -421,6 +421,14 @@ EOF
 #########################
 kafka_create_sasl_scram_zookeeper_users() {
     export KAFKA_OPTS="-Djava.security.auth.login.config=${KAFKA_CONF_DIR}/kafka_jaas.conf"
+    if [[ ! -f "${KAFKA_CONF_DIR}/kafka_jaas.conf" ]]; then
+        echo "Error: JAAS configuration file not found at ${KAFKA_CONF_DIR}/kafka_jaas.conf"
+        exit 1
+    fi
+    if [[ -z "${KAFKA_CLIENT_USERS}" || -z "${KAFKA_CLIENT_PASSWORDS_2}" ]]; then
+        echo "Error: KAFKA_CLIENT_USERS or KAFKA_CLIENT_PASSWORDS_2 is not set"
+        exit 1
+    fi
     info "Creating users in Zookeeper"
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
     encryption_des_password
