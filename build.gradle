@@ -19,10 +19,29 @@ import java.nio.charset.StandardCharsets
 
 buildscript {
   repositories {
-    mavenCentral()
-    jcenter()
+//    mavenCentral()
+//    jcenter()
     maven {
-      url "https://plugins.gradle.org/m2/"
+      url "https://nexus.cestc.cn/repository/LCDP/"
+      credentials {
+        username = 'lcdp-pub'
+        password = 'lcdp-pub@cestc.cn'
+      }
+      metadataSources {
+        mavenPom()
+        artifact()
+      }
+    }
+    maven {
+      url "https://nexus.cestc.cn/repository/maven-central/"
+      credentials {
+        username = 'lcdp-pub'
+        password = 'lcdp-pub@cestc.cn'
+      }
+      metadataSources {
+        mavenPom()
+        artifact()
+      }
     }
   }
   apply from: file('gradle/buildscript.gradle'), to: buildscript
@@ -54,7 +73,40 @@ spotless {
 allprojects {
 
   repositories {
-    mavenCentral()
+    // mavenCentral()
+    maven {
+      url "https://nexus.cestc.cn/repository/LCDP/"
+      credentials {
+        username = 'lcdp-pub'
+        password = 'lcdp-pub@cestc.cn'
+      }
+      metadataSources {
+        mavenPom()
+        artifact()
+      }
+    }
+//    maven {
+//      url "https://nexus.cestc.cn/repository/maven-central/"
+//      credentials {
+//        username = 'lcdp-pub'
+//        password = 'lcdp-pub@cestc.cn'
+//      }
+//      metadataSources {
+//        mavenPom()
+//        artifact()
+//      }
+//    }
+//    maven {
+//      url "https://nexus.cestc.cn/repository/maven-releases/"
+//      credentials {
+//        username = 'lcdp-pub'
+//        password = 'lcdp-pub@cestc.cn'
+//      }
+//      metadataSources {
+//        mavenPom()
+//        artifact()
+//      }
+//    }
   }
 
   apply plugin: 'idea'
@@ -215,6 +267,7 @@ subprojects {
       options.compilerArgs << "--release" << minJavaVersion
   }
 
+  // 通过运行这个task，可以将目标jar直接发布至远端maven仓库
   uploadArchives {
     repositories {
       signing {
@@ -224,11 +277,17 @@ subprojects {
           // To test locally, replace mavenUrl in ~/.gradle/gradle.properties to file://localhost/tmp/myRepo/
           mavenDeployer {
               beforeDeployment { MavenDeployment deployment -> signing.signPom(deployment) }
-              repository(url: "${mavenUrl}") {
-                  authentication(userName: "${mavenUsername}", password: "${mavenPassword}")
+              repository(url: "https://nexus.cestc.cn/repository/LCDP/") {
+                  // 这里需要输入maven的账号密码
+                  authentication(userName: "lcdp-pub", password: "lcdp-pub@cestc.cn")
               }
               afterEvaluate {
+                  // 指定jar包的groupId
+                  pom.groupId = "com.cecloud.paas.kafka"
+                  // 指定jar包的artifactId
                   pom.artifactId = "${archivesBaseName}"
+                  // 指定jar包的版本
+                  pom.version = "2.8.2.1"
                   pom.project {
                       name 'Apache Kafka'
                       packaging 'jar'
@@ -445,11 +504,11 @@ subprojects {
     // Turn off doclint for now, see https://blog.joda.org/2014/02/turning-off-doclint-in-jdk-8-javadoc.html for rationale
     options.addStringOption('Xdoclint:none', '-quiet')
 
-    // The URL structure was changed to include the locale after Java 8
-    if (JavaVersion.current().isJava11Compatible())
-      options.links "https://docs.oracle.com/en/java/javase/${JavaVersion.current().majorVersion}/docs/api/"
-    else
-      options.links "https://docs.oracle.com/javase/8/docs/api/"
+//    // The URL structure was changed to include the locale after Java 8
+//    if (JavaVersion.current().isJava11Compatible())
+//      options.links "https://docs.oracle.com/en/java/javase/${JavaVersion.current().majorVersion}/docs/api/"
+//    else
+//      options.links "https://docs.oracle.com/javase/8/docs/api/"
   }
 
   task systemTestLibs(dependsOn: jar)
@@ -2297,9 +2356,9 @@ task aggregatedJavadoc(type: Javadoc, dependsOn: compileJava) {
   // Turn off doclint for now, see https://blog.joda.org/2014/02/turning-off-doclint-in-jdk-8-javadoc.html for rationale
   options.addStringOption('Xdoclint:none', '-quiet')
 
-  // The URL structure was changed to include the locale after Java 8
-  if (JavaVersion.current().isJava11Compatible())
-    options.links "https://docs.oracle.com/en/java/javase/${JavaVersion.current().majorVersion}/docs/api/"
-  else
-    options.links "https://docs.oracle.com/javase/8/docs/api/"
+//  // The URL structure was changed to include the locale after Java 8
+//  if (JavaVersion.current().isJava11Compatible())
+//    options.links "https://docs.oracle.com/en/java/javase/${JavaVersion.current().majorVersion}/docs/api/"
+//  else
+//    options.links "https://docs.oracle.com/javase/8/docs/api/"
 }

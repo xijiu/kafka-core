@@ -228,7 +228,7 @@ public class SaslChannelBuilder implements ChannelBuilder, ListenerReconfigurabl
                 authenticatorCreator = () -> buildClientAuthenticator(configs,
                         saslCallbackHandlers.get(clientSaslMechanism),
                         id,
-                        socket.getInetAddress().getHostName(),
+                        socket.getInetAddress().getHostAddress(),
                         loginManager.serviceName(),
                         transportLayer,
                         subjects.get(clientSaslMechanism));
