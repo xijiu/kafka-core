@@ -326,11 +326,10 @@ EOF
 EOF
                     fi
                 done
-            fi
 
-            if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
-                mkdir -p /opt/secrets/kerberos && chmod -R +rw /opt/secrets/kerberos
-                cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
+                if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
+                    mkdir -p /opt/secrets/kerberos && chmod 777 /opt/secrets/kerberos
+                    cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    com.sun.security.auth.module.Krb5LoginModule required
    useKeyTab=true
    keyTab="/opt/secrets/kerberos/${KAFKA_KERBEROS_KEYTAB_FILE_NAME:-}"
@@ -338,6 +337,8 @@ EOF
    useTicketCache=false
    principal="${KAFKA_KERBEROS_PRINCIPAL:-}"
 EOF
+                fi
+
                 cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    org.apache.kafka.common.security.scram.ScramLoginModule required;
    };
