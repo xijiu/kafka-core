@@ -334,7 +334,7 @@ EOF
    keyTab="/opt/secrets/kerberos/${KAFKA_KERBEROS_KEYTAB_FILE_NAME:-}"
    storeKey=true
    useTicketCache=false
-   principal="${KAFKA_KERBEROS_PRINCIPAL:-}"
+   principal="${KAFKA_KERBEROS_PRINCIPAL:-}";
 EOF
                 fi
 
