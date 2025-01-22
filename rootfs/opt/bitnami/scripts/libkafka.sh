@@ -328,7 +328,6 @@ EOF
                 done
 
                 if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
-                    mkdir -p /opt/secrets/kerberos && chmod 777 /opt/secrets/kerberos
                     cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    com.sun.security.auth.module.Krb5LoginModule required
    useKeyTab=true
@@ -409,6 +408,9 @@ EOF
         info "Custom JAAS authentication file detected. Skipping generation."
         warn "The following environment variables will be ignored: KAFKA_CLIENT_USERS, KAFKA_CLIENT_PASSWORDS, KAFKA_INTER_BROKER_USER, KAFKA_INTER_BROKER_PASSWORD, KAFKA_ZOOKEEPER_USER and KAFKA_ZOOKEEPER_PASSWORD"
     fi
+
+    echo "for test ::: kafka_jaas.conf: "
+    cat "${KAFKA_CONF_DIR}/kafka_jaas.conf"
 }
 
 ########################
