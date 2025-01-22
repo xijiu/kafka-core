@@ -443,8 +443,12 @@ kafka_create_sasl_scram_zookeeper_users() {
     for (( i=0; i<${#users[@]}; i++ )); do
         debug "Creating user ${users[i]} in zookeeper"
         # Ref: https://docs.confluent.io/current/kafka/authentication_sasl/authentication_sasl_scram.html#sasl-scram-overview
+        echo "for test ::: debug_execute begin "
         debug_execute kafka-configs.sh --zookeeper "$KAFKA_CFG_ZOOKEEPER_CONNECT" --alter --add-config "SCRAM-SHA-256=[iterations=8192,password=${passwords[i]}],SCRAM-SHA-512=[password=${passwords[i]}]" --entity-type users --entity-name "${users[i]}"
+        echo "for test ::: debug_execute end "
     done
+
+    echo "for test ::: kafka_create_sasl_scram_zookeeper_users() over "
 }
 
 ########################
@@ -680,7 +684,9 @@ kafka_initialize() {
             if [[ -n "$KAFKA_CFG_SASL_ENABLED_MECHANISMS" ]]; then
                 kafka_server_conf_set sasl.enabled.mechanisms "$KAFKA_CFG_SASL_ENABLED_MECHANISMS"
                 kafka_generate_jaas_authentication_file "${internal_protocol:-}" "${client_protocol:-}"
+                echo "for test ::: prepare register zk users "
                 [[ "$KAFKA_CFG_SASL_ENABLED_MECHANISMS" =~ "SCRAM" ]] && kafka_create_sasl_scram_zookeeper_users
+                echo "for test ::: end register zk users "
             else
                 print_validation_error "Specified SASL protocol but no SASL mechanisms provided in KAFKA_CFG_SASL_ENABLED_MECHANISMS"
             fi
