@@ -29,7 +29,7 @@ if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
     # -Dzookeeper.sasl.client=false
     export KAFKA_OPTS="$KAFKA_OPTS $KERBEROS_CONFIG"
     # 添加DEBUG日志，生产环境可以注释掉
-    export KAFKA_OPTS="$KAFKA_OPTS -Dzookeeper.sasl.client=false -Dsun.security.krb5.debug=true -Djava.security.debug=gssloginconfig,configfile,logincontext,krb5kdc,spnego"
+    export KAFKA_OPTS="$KAFKA_OPTS -Dsun.security.krb5.debug=true -Djava.security.debug=gssloginconfig,configfile,logincontext,krb5kdc,spnego"
 fi
 
 flags=("$KAFKA_CONF_FILE")
