@@ -23,6 +23,15 @@ if [[ "${KAFKA_ZOOKEEPER_PROTOCOL:-}" =~ SSL ]]; then
     export KAFKA_OPTS="$KAFKA_OPTS $ZOOKEEPER_SSL_CONFIG"
 fi
 
+if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
+    KRB5_CONFIG_DIR="/opt/bitnami/kafka/config/${KAFKA_KRB5_CONFIG_FILE_NAME}"
+    KERBEROS_CONFIG=" -Djava.security.krb5.conf=${KRB5_CONFIG_DIR}"
+    # -Dzookeeper.sasl.client=false
+    export KAFKA_OPTS="$KAFKA_OPTS $KERBEROS_CONFIG"
+    # 添加DEBUG日志，生产环境可以注释掉
+    export KAFKA_OPTS="$KAFKA_OPTS -Dsun.security.krb5.debug=true -Djava.security.debug=gssloginconfig,configfile,logincontext,krb5kdc,spnego"
+fi
+
 flags=("$KAFKA_CONF_FILE")
 [[ -z "${KAFKA_EXTRA_FLAGS:-}" ]] || flags=("${flags[@]}" "${KAFKA_EXTRA_FLAGS[@]}")
 START_COMMAND=("$KAFKA_HOME/bin/kafka-server-start.sh" "${flags[@]}" "$@")

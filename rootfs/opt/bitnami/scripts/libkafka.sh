@@ -305,6 +305,7 @@ EOF
    };
 EOF
         fi
+
         if [[ "${client_protocol:-}" =~ SASL ]] && [[ "${internal_protocol:-}" =~ SASL ]]; then
             if [[ "${KAFKA_CFG_SASL_ENABLED_MECHANISMS:-}" =~ PLAIN ]] && [[ "${KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL:-}" =~ PLAIN ]]; then
                 cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
@@ -325,6 +326,18 @@ EOF
 EOF
                     fi
                 done
+
+                if [[ "${KAFKA_CFG_KERBEROS_ENABLED:-}" =~ true ]]; then
+                    cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
+   com.sun.security.auth.module.Krb5LoginModule required
+   useKeyTab=true
+   keyTab="/opt/secrets/kerberos/${KAFKA_KERBEROS_KEYTAB_FILE_NAME:-}"
+   storeKey=true
+   useTicketCache=false
+   principal="${KAFKA_KERBEROS_PRINCIPAL:-}";
+EOF
+                fi
+
                 cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
    org.apache.kafka.common.security.scram.ScramLoginModule required;
    };
@@ -381,6 +394,7 @@ KafkaServer {
 EOF
             fi
         fi
+
         if [[ "${KAFKA_ZOOKEEPER_PROTOCOL}" =~ SASL ]] && [[ -n "$KAFKA_ZOOKEEPER_USER" ]] && [[ -n "$KAFKA_ZOOKEEPER_PASSWORD" ]]; then
             cat >> "${KAFKA_CONF_DIR}/kafka_jaas.conf" <<EOF
 Client {
@@ -394,6 +408,9 @@ EOF
         info "Custom JAAS authentication file detected. Skipping generation."
         warn "The following environment variables will be ignored: KAFKA_CLIENT_USERS, KAFKA_CLIENT_PASSWORDS, KAFKA_INTER_BROKER_USER, KAFKA_INTER_BROKER_PASSWORD, KAFKA_ZOOKEEPER_USER and KAFKA_ZOOKEEPER_PASSWORD"
     fi
+
+    echo "for test ::: kafka_jaas.conf: "
+    cat "${KAFKA_CONF_DIR}/kafka_jaas.conf"
 }
 
 ########################
@@ -407,6 +424,14 @@ EOF
 #########################
 kafka_create_sasl_scram_zookeeper_users() {
     export KAFKA_OPTS="-Djava.security.auth.login.config=${KAFKA_CONF_DIR}/kafka_jaas.conf"
+    if [[ ! -f "${KAFKA_CONF_DIR}/kafka_jaas.conf" ]]; then
+        echo "Error: JAAS configuration file not found at ${KAFKA_CONF_DIR}/kafka_jaas.conf"
+        exit 1
+    fi
+    if [[ -z "${KAFKA_CLIENT_USERS}" || -z "${KAFKA_CLIENT_PASSWORDS_2}" ]]; then
+        echo "Error: KAFKA_CLIENT_USERS or KAFKA_CLIENT_PASSWORDS_2 is not set"
+        exit 1
+    fi
     info "Creating users in Zookeeper"
     read -r -a users <<< "$(tr ',;' ' ' <<< "${KAFKA_CLIENT_USERS}")"
     encryption_des_password
@@ -418,8 +443,12 @@ kafka_create_sasl_scram_zookeeper_users() {
     for (( i=0; i<${#users[@]}; i++ )); do
         debug "Creating user ${users[i]} in zookeeper"
         # Ref: https://docs.confluent.io/current/kafka/authentication_sasl/authentication_sasl_scram.html#sasl-scram-overview
+        echo "for test ::: debug_execute begin "
         debug_execute kafka-configs.sh --zookeeper "$KAFKA_CFG_ZOOKEEPER_CONNECT" --alter --add-config "SCRAM-SHA-256=[iterations=8192,password=${passwords[i]}],SCRAM-SHA-512=[password=${passwords[i]}]" --entity-type users --entity-name "${users[i]}"
+        echo "for test ::: debug_execute end "
     done
+
+    echo "for test ::: kafka_create_sasl_scram_zookeeper_users() over "
 }
 
 ########################
@@ -655,7 +684,9 @@ kafka_initialize() {
             if [[ -n "$KAFKA_CFG_SASL_ENABLED_MECHANISMS" ]]; then
                 kafka_server_conf_set sasl.enabled.mechanisms "$KAFKA_CFG_SASL_ENABLED_MECHANISMS"
                 kafka_generate_jaas_authentication_file "${internal_protocol:-}" "${client_protocol:-}"
+                echo "for test ::: prepare register zk users "
                 [[ "$KAFKA_CFG_SASL_ENABLED_MECHANISMS" =~ "SCRAM" ]] && kafka_create_sasl_scram_zookeeper_users
+                echo "for test ::: end register zk users "
             else
                 print_validation_error "Specified SASL protocol but no SASL mechanisms provided in KAFKA_CFG_SASL_ENABLED_MECHANISMS"
             fi
