@@ -26,7 +26,7 @@ import org.apache.kafka.common.utils._
 import java.util.Properties
 import scala.jdk.CollectionConverters._
 
-object KafkaForSingleClusterTest extends Logging {
+object KafkaForSingleClusterTest0 extends Logging {
 
   def getPropsFromArgs(args: Array[String]): Properties = {
     val optionParser = new OptionParser(false)
@@ -83,28 +83,18 @@ object KafkaForSingleClusterTest extends Logging {
   def main(args: Array[String]): Unit = {
     var newArgs = args
     if (ToolsUtils.isMac) {
-      newArgs = Array("/Users/likangning/company/kafka/kafka-core/config/server.properties")
-      ToolsUtils.loadLog4jConfigurations("/Users/likangning/company/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka4")
-      if (ToolsUtils.isDeveloperSean) {
-        ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/__cluster1")
-        newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
-      }
+      newArgs = Array("/Users/likangning/company/kafka/kafka-core/config/server_broker0.properties")
+      ToolsUtils.loadLog4jConfigurations("/Users/likangning/company/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/likangning/kafka/logs/kafka5_0")
     }
 
     try {
       // args中配置kafka启动配置路径：server.properties
       val serverProps = getPropsFromArgs(newArgs)
       if (ToolsUtils.isMac) {
-        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka4")
-        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka4")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka121")
+        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka5_0")
+        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka5_0")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka124")
         serverProps.setProperty("federation.mode", "false")
-        if (ToolsUtils.isDeveloperSean) {
-          serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/__cluster2")
-          serverProps.setProperty("log.dirs", "/Users/sean/kafka/__cluster2")
-          serverProps.setProperty("zookeeper.connect", "localhost:2181/__cluster112")
-          serverProps.setProperty("listeners", "PLAINTEXT://:9093")
-        }
       }
       println(s"for test ::: serverProps are $serverProps")
 

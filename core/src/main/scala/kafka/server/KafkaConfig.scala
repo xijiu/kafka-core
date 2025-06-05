@@ -383,6 +383,7 @@ object KafkaConfig {
   var FederationOriginSeq = -1
   var FederationOriginLocalClusterName = ""
   var FederationOriginRemoteClusterName = ""
+  var BrokerIdTmp = -1
 
   /** KRaft mode configs */
   val ProcessRolesProp = "process.roles"

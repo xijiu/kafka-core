@@ -115,6 +115,7 @@ class KafkaServer(
   KafkaConfig.FederationOriginSeq = config.federationSeq
   KafkaConfig.FederationOriginLocalClusterName = config.federationLocalClusterName
   KafkaConfig.FederationOriginRemoteClusterName = config.federationRemoteClusterName
+  KafkaConfig.BrokerIdTmp = config.brokerId
 
   var authorizer: Option[Authorizer] = None
   var socketServer: SocketServer = null

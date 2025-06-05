@@ -1168,6 +1168,9 @@ class Log(@volatile private var _dir: File,
    * @return Information about the appended messages including the first and last offset.
    */
   def appendAsFollower(records: MemoryRecords): LogAppendInfo = {
+    if (KafkaConfig.BrokerIdTmp == 0) {
+      Thread.sleep(1000)
+    }
     append(records,
       origin = AppendOrigin.Replication,
       interBrokerProtocolVersion = ApiVersion.latestVersion,

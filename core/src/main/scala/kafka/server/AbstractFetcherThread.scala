@@ -337,6 +337,7 @@ abstract class AbstractFetcherThread(name: String,
         }
     }
     fetcherStats.requestRate.mark()
+    Thread.sleep(1000)
 
     if (responseData.nonEmpty) {
       // process fetched data

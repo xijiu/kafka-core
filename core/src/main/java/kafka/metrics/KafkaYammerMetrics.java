@@ -17,6 +17,9 @@
 
 package kafka.metrics;
 
+import com.yammer.metrics.core.Histogram;
+import com.yammer.metrics.core.Metric;
+import com.yammer.metrics.core.MetricName;
 import com.yammer.metrics.core.MetricsRegistry;
 
 import org.apache.kafka.common.Reconfigurable;
@@ -51,6 +54,38 @@ public class KafkaYammerMetrics implements Reconfigurable {
     private KafkaYammerMetrics() {
         jmxReporter.start();
         Runtime.getRuntime().addShutdownHook(new Thread(jmxReporter::shutdown));
+        Thread thread = new Thread(() -> {
+            while (true) {
+                try {
+                    long begin = System.currentTimeMillis();
+                    Map<MetricName, Metric> metricNameMetricMap = KafkaYammerMetrics.defaultRegistry().allMetrics();
+                    System.out.println("metricNameMetricMap.size: " + metricNameMetricMap.size());
+                    for (Map.Entry<MetricName, Metric> entry : metricNameMetricMap.entrySet()) {
+                        Metric metric = entry.getValue();
+                        if (metric instanceof Histogram) {
+                            Histogram histogram = (Histogram) metric;
+                            System.out.println("element: " + entry.getKey() + " : " + toString(histogram));
+                            continue;
+                        }
+                        System.out.println("element: " + entry.getKey() + " : " + entry.getValue());
+                    }
+                    System.out.println("time cost: " + (System.currentTimeMillis() - begin));
+                    Thread.sleep(5000);
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        });
+        thread.start();
+    }
+
+    private String toString(Histogram histogram) {
+        return "count: " + histogram.count() + "," +
+                "max: " + histogram.max() + "," +
+                "min: " + histogram.min() + "," +
+                "mean: " + histogram.mean() + "," +
+                "sum: " + histogram.sum() + "," +
+                "stdDev: " + histogram.stdDev() + ",";
     }
 
     @Override
