@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -88,6 +89,7 @@ public class Selector implements Selectable, AutoCloseable {
 
     public static final long NO_IDLE_TIMEOUT_MS = -1;
     public static final int NO_FAILED_AUTHENTICATION_DELAY = 0;
+    private static AtomicLong LAST_PRINT_FAILED_LOG_TIME = new AtomicLong(-1L);
 
     private enum CloseMode {
         GRACEFUL(true),            // process outstanding buffered receives, notify disconnect
@@ -613,8 +615,11 @@ public class Selector implements Selectable, AutoCloseable {
                     String exceptionMessage = e.getMessage();
                     if (e instanceof DelayedResponseAuthenticationException)
                         exceptionMessage = e.getCause().getMessage();
-                    log.info("Failed {}authentication with {} ({})", isReauthentication ? "re-" : "",
-                        desc, exceptionMessage);
+                    // 如果发生了相关错误的日志，那么每个5分钟输出一次，避免client错误配置导致的频繁刷屏
+                    if (cloudPrintAuthenticationFailedLog()) {
+                        log.info("Failed {}authentication with {} ({})", isReauthentication ? "re-" : "",
+                                desc, exceptionMessage);
+                    }
                 } else {
                     log.warn("Unexpected error from {}; closing connection", desc, e);
                 }
@@ -626,6 +631,22 @@ public class Selector implements Selectable, AutoCloseable {
             } finally {
                 maybeRecordTimePerConnection(channel, channelStartTimeNanos);
             }
+        }
+    }
+
+    /**
+     * 每个5分钟输出一下相关日志
+     */
+    private boolean cloudPrintAuthenticationFailedLog() {
+        if (LAST_PRINT_FAILED_LOG_TIME.get() == -1L) {
+            return LAST_PRINT_FAILED_LOG_TIME.compareAndSet(-1, System.currentTimeMillis());
+        } else {
+            long now = System.currentTimeMillis();
+            long last;
+            if (now - (last = LAST_PRINT_FAILED_LOG_TIME.get()) < 300_000) {
+                return false;
+            }
+            return LAST_PRINT_FAILED_LOG_TIME.compareAndSet(last, now);
         }
     }
 
