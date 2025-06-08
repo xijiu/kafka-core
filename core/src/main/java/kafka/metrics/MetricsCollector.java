@@ -6,8 +6,6 @@ import com.yammer.metrics.core.Meter;
 import com.yammer.metrics.core.Metric;
 import com.yammer.metrics.core.MetricName;
 import com.yammer.metrics.core.Timer;
-import org.apache.kafka.common.utils.LogContext;
-import org.slf4j.Logger;
 
 import javax.management.Attribute;
 import javax.management.AttributeList;
@@ -17,10 +15,8 @@ import javax.management.openmbean.CompositeData;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 用来收集指标的服务
@@ -35,10 +31,7 @@ public class MetricsCollector {
 
     private static final ThreadLocal<Integer> collectMetricsCount = ThreadLocal.withInitial(() -> 0);
 
-    private static volatile Logger log = null;
-
     public static String collect() {
-        initLog();
         resetCounter();
 
         StringBuilder builder = new StringBuilder();
@@ -46,18 +39,6 @@ public class MetricsCollector {
         collectBasicMetrics(builder);
 
         return builder.toString();
-    }
-
-    private static void initLog() {
-        if (log == null) {
-            synchronized (MetricsCollector.class) {
-                if (log == null) {
-                    LogContext logContext = new LogContext("[metrics collect] ");
-                    log = logContext.logger(MetricsCollector.class);
-                }
-            }
-        }
-        log.info("prepare to collect metrics");
     }
 
     /**
@@ -277,34 +258,5 @@ public class MetricsCollector {
     @FunctionalInterface
     private interface Transfer {
         String transfer(Metric metric);
-    }
-
-
-    public static String printCollect() {
-        Map<MetricName, Metric> metricMap = KafkaYammerMetrics.defaultRegistry().allMetrics();
-
-        Set<String> abc = new HashSet<>();
-
-        for (Map.Entry<MetricName, Metric> entry : metricMap.entrySet()) {
-            MetricName metricName = entry.getKey();
-            Metric metric = entry.getValue();
-            System.out.println("metricName.getMBeanName() = " + metricName.getMBeanName());
-            System.out.println("metricName.getName() = " + metricName.getName());
-            System.out.println("metricName.getGroup() = " + metricName.getGroup());
-            System.out.println("metricName.getType() = " + metricName.getType());
-            System.out.println("metricName.getScope() = " + metricName.getScope());
-            System.out.println("metric class name = " + metric.getClass());
-            abc.add(metric.getClass().toString());
-            System.out.println();
-        }
-
-        System.out.println();
-        System.out.println();
-        System.out.println();
-        for (String s : abc) {
-            System.out.println(s);
-        }
-
-        return "";
     }
 }

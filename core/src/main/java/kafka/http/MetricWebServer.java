@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import kafka.metrics.MetricsCollector;
+import org.apache.kafka.common.utils.LogContext;
+import org.slf4j.Logger;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -12,26 +14,35 @@ import java.nio.charset.StandardCharsets;
 
 public class MetricWebServer {
 
+    private static volatile boolean started = false;
+
     private static final int PORT = 9999;
 
-    public static void main(String[] args) throws Exception {
-        start(10000);
-    }
+    private static final Logger log = initLog();
 
     public static void start(int brokerId) {
-        MetricsCollector.initBrokerId(brokerId);
-
-        // 创建 http server 需要2个入参，第一个是监听的端口，第二个是允许最大的等待队列
-        // 当前我们的web场景是提供指标监控能力，大约30秒调用一次，因此这个队列不需要设置太大
-        HttpServer server;
-        try {
-            server = HttpServer.create(new InetSocketAddress(PORT), 5);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
+        if (started) {
+            return;
         }
-        server.createContext("/metrics", new MetricsHandler());
-        server.start();
-        System.out.printf("metric collect web server started on port %s, broker id %s %n", PORT, brokerId);
+        synchronized (MetricWebServer.class) {
+            if (started) {
+                return;
+            }
+            MetricsCollector.initBrokerId(brokerId);
+
+            // 创建 http server 需要2个入参，第一个是监听的端口，第二个是允许最大的等待队列
+            // 当前我们的web场景是提供指标监控能力，大约30秒调用一次，因此这个队列不需要设置太大
+            HttpServer server;
+            try {
+                server = HttpServer.create(new InetSocketAddress(PORT), 5);
+            } catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+            server.createContext("/metrics", new MetricsHandler());
+            server.start();
+            log.info("metric collect web server started on port {}, broker id {}", PORT, brokerId);
+            started = true;
+        }
     }
 
 
@@ -50,7 +61,7 @@ public class MetricWebServer {
             exchange.close();
 
             long totalCost = System.currentTimeMillis() - begin;
-            System.out.printf("collect finished, counter %s, size %s byte, total time cost %s ms %n",
+            log.info("collect finished, counter {}, size {} byte, total time cost {} ms",
                     MetricsCollector.collectCounter(), resp.length, totalCost);
         }
 
@@ -59,7 +70,7 @@ public class MetricWebServer {
             try {
                 metricsContent = MetricsCollector.collect();
             } catch (Exception e) {
-                e.printStackTrace();
+                log.error("collect metrics error", e);
             }
 
             byte[] result;
@@ -69,8 +80,13 @@ public class MetricWebServer {
                 result = new byte[0];
             }
 
-            System.out.printf("pure collect time cost %s ms %n", (System.currentTimeMillis() - begin));
+            log.info("pure collect time cost {} ms", (System.currentTimeMillis() - begin));
             return result;
         }
+    }
+
+    private static Logger initLog() {
+        LogContext logContext = new LogContext("[metrics collect] ");
+        return logContext.logger(MetricWebServer.class);
     }
 }
