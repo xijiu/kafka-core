@@ -781,6 +781,8 @@ class KafkaApis(val requestChannel: RequestChannel,
         partitionDatas += topicPartition -> partitionData
       }
       val authorizedTopics = authHelper.filterByAuthorized(request.context, READ, TOPIC, partitionDatas)(_._1.topic)
+      
+      val newTopicPartitions = new util.ArrayList[ListConsumersResponseData.ConsumerTopic]()
       partitionDatas.foreach { case (topicPartition, data) =>
         if (!authorizedTopics.contains(topicPartition.topic))
           erroneous += topicPartition -> errorResponse(Errors.TOPIC_AUTHORIZATION_FAILED)
@@ -793,11 +795,12 @@ class KafkaApis(val requestChannel: RequestChannel,
             consumerTopic.setTopicName(topicPartition.topic)
             consumerTopic.setPartition(topicPartition.partition())
             consumerTopic.setBrokerId(this.config.brokerId)
-            if (!consumerTopicSet.contains(consumerTopic)){
-              consumerTopicSet.add(consumerTopic)
-            }
-
+            newTopicPartitions.add(consumerTopic)
           }
+      }
+      if (!consumerTopicSet.asScala.toSet.equals(newTopicPartitions.asScala.toSet)) {
+        consumerTopicSet.clear()
+        consumerTopicSet.addAll(newTopicPartitions)
       }
     }
 

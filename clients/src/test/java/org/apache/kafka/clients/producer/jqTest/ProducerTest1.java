@@ -20,7 +20,7 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-		String servers = "10.253.246.27:9095,10.253.246.30:9095,10.253.246.26:9095";
+		String servers = "10.253.246.26:9095,10.253.246.30:9095,10.253.246.27:9095";
         ProducerTest1 producerTest1 = new ProducerTest1(servers, "topic1", 12);
         producerTest1.produce();
     }
@@ -41,13 +41,13 @@ public class ProducerTest1 {
                 Future<RecordMetadata> future = kafkaProducer.send(new ProducerRecord<>(topic, partition, null, "__cluster1_" + index.get()));
                 try {
                     RecordMetadata recordMetadata = future.get();
-                    System.out.println(new Date() + ": 消息体: " + "__cluster1_" + index.get() + " TOPIC: " + topic + " PARTITION: " + recordMetadata.partition() + " OFFSET: " + recordMetadata.offset());
+                    System.out.println(new Date() + ": TOPIC: " + topic + " PARTITION: " + recordMetadata.partition() + " OFFSET: " + recordMetadata.offset());
                     index.incrementAndGet();
                 } catch (Exception e) {
                     throw new RuntimeException(e);
                 }
             }
-        }, 0, 1);
+        }, 0, 500);
     }
 
     private Properties getCommonProperties() {

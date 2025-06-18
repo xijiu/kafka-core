@@ -78,8 +78,8 @@ public class ConsumerSubscribeTest2 {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "6");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "2000");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "2000");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1000");
 //        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-test-2");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;
