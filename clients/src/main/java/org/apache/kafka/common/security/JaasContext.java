@@ -105,7 +105,7 @@ public class JaasContext {
 
     private static void throwIfLoginModuleIsNotAllowed(AppConfigurationEntry appConfigurationEntry) {
         Set<String> disallowedLoginModuleList = Arrays.stream(
-                        System.getProperty(DISALLOWED_LOGIN_MODULES_CONFIG, DISALLOWED_LOGIN_MODULES_DEFAULT).split(","))
+                System.getProperty(DISALLOWED_LOGIN_MODULES_CONFIG, DISALLOWED_LOGIN_MODULES_DEFAULT).split(","))
                 .map(String::trim)
                 .collect(Collectors.toSet());
         String loginModuleName = appConfigurationEntry.getLoginModuleName().trim();
