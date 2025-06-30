@@ -19,7 +19,7 @@ public class ConsumerSubscribeTest2 {
     }
 
     public static void main(String[] args)throws InterruptedException {
-        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("10.253.246.27:9095,10.253.246.30:9095,10.253.246.26:9095", "topic1");
+        ConsumerSubscribeTest2 consumerSubscribeTest2 = new ConsumerSubscribeTest2("10.253.246.30:9095,10.253.246.27:9095,10.253.246.26:9095", "topic1");
         consumerSubscribeTest2.consume();
     }
 
@@ -80,6 +80,7 @@ public class ConsumerSubscribeTest2 {
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "6");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1000");
+		props.put(ConsumerConfig.CLIENT_ID_CONFIG, "test-consumer-subscribe-2");
 //        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-test-2");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;

@@ -1,7 +1,7 @@
 package org.apache.kafka.clients.consumer.jqTest;
 
 import org.apache.kafka.clients.consumer.*;
-import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.clients.producer.*;import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 
 import java.time.Duration;
@@ -19,7 +19,7 @@ public class ConsumerSubscribeTest1 {
     }
 
     public static void main(String[] args)throws InterruptedException {
-        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("10.253.246.27:9095,10.253.246.30:9095,10.253.246.26:9095", "topic1");
+        ConsumerSubscribeTest1 consumerSubscribeTest1 = new ConsumerSubscribeTest1("10.253.246.30:9095,10.253.246.27:9095,10.253.246.26:9095", "topic1");
         consumerSubscribeTest1.consume();
     }
 
@@ -83,9 +83,10 @@ public class ConsumerSubscribeTest1 {
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "true");
 		props.put(ConsumerConfig.AUTO_COMMIT_INTERVAL_MS_CONFIG, "5000");
         props.put(ConsumerConfig.ALLOW_AUTO_CREATE_TOPICS_CONFIG, "false");
-        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "6");
-        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "200");
-        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "1000");
+        props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1000");
+        props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "2000");
+        props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "10000");
+		props.put(ConsumerConfig.CLIENT_ID_CONFIG, "test-consumer-subscribe-1");
 //        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-test-1");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;

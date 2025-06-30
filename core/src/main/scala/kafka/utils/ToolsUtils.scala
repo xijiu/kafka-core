@@ -18,6 +18,10 @@ package kafka.utils
 
 import joptsimple.OptionParser
 import org.apache.kafka.common.{Metric, MetricName}
+import org.apache.log4j.PropertyConfigurator
+import java.io.{FileInputStream, IOException}
+import java.util.Properties
+import scala.jdk.CollectionConverters.SetHasAsScala
 
 import scala.collection.mutable
 
@@ -63,5 +67,45 @@ object ToolsUtils {
         }
         println(s"%-${maxLengthOfDisplayName}s : $specifier".format(metricName, value))
     }
+  }
+  
+  def isMac: Boolean = {
+    val osName = System.getProperty("os.name").toLowerCase
+    osName.contains("mac")
+  }
+
+  def isDeveloperSean: Boolean = {
+    val userName = System.getProperty("user.name").toLowerCase
+    userName == "sean"
+  }
+
+  def loadLog4jConfigurations(log4jFilePath: String, kafkaLogDir: String): Unit = {
+    var fis: FileInputStream = null
+    val log4jProperties = new Properties()
+    try {
+      fis = new FileInputStream(log4jFilePath)
+      log4jProperties.load(fis)
+    } catch {
+      case e: IOException =>
+        println("log4j配置加载失败")
+        e.printStackTrace()
+    } finally {
+      if (fis != null) {
+        try {
+          fis.close()
+        } catch {
+          case closeFileStreamException: IOException => println("关闭文件流时发生错误")
+        }
+      }
+    }
+
+    log4jProperties.stringPropertyNames().asScala.foreach { key =>
+      val value = log4jProperties.getProperty(key)
+      if (value.contains("\\$\\{kafka.log.dir\\}")) {
+        val updatedValue = value.replace("\\$\\{kafka.log.dir\\}", kafkaLogDir)
+        log4jProperties.setProperty(key, updatedValue)
+      }
+    }
+    PropertyConfigurator.configure(log4jProperties)
   }
 }

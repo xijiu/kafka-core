@@ -23,7 +23,7 @@ public class ProducerTest2 {
     }
 
     public static void main(String[] args) throws Exception {
-        ProducerTest2 producerTest2 = new ProducerTest2("10.253.246.26:9095,10.253.246.30:9095,10.253.246.27:9095", "topic2", 12);
+        ProducerTest2 producerTest2 = new ProducerTest2("10.253.246.30:9095,10.253.246.27:9095,10.253.246.26:9095", "topic2", 12);
         producerTest2.produce();
     }
 
@@ -61,6 +61,7 @@ public class ProducerTest2 {
         props.put(ProducerConfig.BATCH_SIZE_CONFIG, "163840");
         props.put(ProducerConfig.LINGER_MS_CONFIG, "200");
         props.put(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class.getName());
+//		props.put(ProducerConfig.CLIENT_ID_CONFIG, "test-producer-2");
 //        ConsumerPerformanceTest.addSASL(props);
         return props;
     }

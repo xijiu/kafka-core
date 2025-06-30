@@ -572,6 +572,7 @@ class KafkaApis(val requestChannel: RequestChannel,
    * Handle a produce request
    */
   def handleProduceRequest(request: RequestChannel.Request): Unit = {
+    println("for test ::: client id : " + request.header.clientId())
     val produceRequest = request.body[ProduceRequest]
     val requestSize = request.sizeInBytes
 
