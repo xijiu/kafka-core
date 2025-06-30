@@ -20,8 +20,8 @@ public class ProducerTest1 {
     }
 
     public static void main(String[] args) throws Exception {
-//		String servers = "10.253.246.30:9095,10.253.246.27:9095,10.253.246.26:9095";
-		String servers = "127.0.0.1:9092";
+		String servers = "10.253.246.30:9095,10.253.246.27:9095,10.253.246.26:9095";
+//		String servers = "127.0.0.1:9092";
         ProducerTest1 producerTest1 = new ProducerTest1(servers, "topic1", 6);
         producerTest1.produce();
     }

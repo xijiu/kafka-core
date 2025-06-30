@@ -572,7 +572,7 @@ class KafkaApis(val requestChannel: RequestChannel,
    * Handle a produce request
    */
   def handleProduceRequest(request: RequestChannel.Request): Unit = {
-    println("for test ::: client id : " + request.header.clientId())
+    println("for test ::: producer client id : " + request.header.clientId())
     val produceRequest = request.body[ProduceRequest]
     val requestSize = request.sizeInBytes
 
@@ -696,7 +696,7 @@ class KafkaApis(val requestChannel: RequestChannel,
     if (authorizedRequestInfo.isEmpty)
       sendResponseCallback(Map.empty)
     else {
-      producerClientInfo.setClientId(request.header.clientId)
+      producerClientInfo.setClientId(request.header.clientId())
       producerClientInfo.setConnectionId(request.context.connectionId)
       producerClientInfo.setClientHost(request.session.clientAddress.getHostAddress.stripPrefix("/"))
       producerClientInfo.setUserName(request.session.sanitizedUser)
@@ -731,6 +731,7 @@ class KafkaApis(val requestChannel: RequestChannel,
   def handleFetchRequest(request: RequestChannel.Request): Unit = {
     val versionId = request.header.apiVersion
     val clientId = request.header.clientId
+    println("for test ::: consumer client id: " + clientId)
     val fetchRequest = request.body[FetchRequest]
     val fetchContext = fetchManager.newContext(
       fetchRequest.metadata,
