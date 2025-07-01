@@ -91,9 +91,9 @@ object KafkaForSingleClusterTest2 extends Logging {
       // args中配置kafka启动配置路径：server.properties
       val serverProps = getPropsFromArgs(newArgs)
       if (ToolsUtils.isMac) {
-        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka5_2")
-        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka5_2")
-        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka124")
+        serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka9_2")
+        serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka9_2")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka129")
         serverProps.setProperty("federation.mode", "false")
       }
       println(s"for test ::: serverProps are $serverProps")
