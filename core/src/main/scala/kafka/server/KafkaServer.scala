@@ -27,8 +27,8 @@ import kafka.common.{GenerateBrokerIdException, InconsistentBrokerIdException, I
 import kafka.controller.KafkaController
 import kafka.coordinator.group.GroupCoordinator
 import kafka.coordinator.transaction.{ProducerIdManager, TransactionCoordinator}
-import kafka.http.MetricWebServer
 import kafka.log.LogManager
+import kafka.metrics.exporter.MetricWebServer
 import kafka.metrics.{KafkaMetricsReporter, KafkaYammerMetrics}
 import kafka.network.SocketServer
 import kafka.security.CredentialProvider
@@ -407,7 +407,7 @@ class KafkaServer(
         isStartingUp.set(false)
         AppInfoParser.registerAppInfo(Server.MetricsPrefix, config.brokerId.toString, metrics, time.milliseconds())
         // start web server to collect metrics
-        MetricWebServer.start(config.brokerId)
+        MetricWebServer.start(config.brokerId, replicaManager)
         info("started")
       }
     }
