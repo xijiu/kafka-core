@@ -3,19 +3,17 @@ package kafka.metrics.exporter
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import kafka.metrics.AbstractCollector
 import kafka.server.ReplicaManager
-import org.apache.kafka.common.utils.LogContext
-import org.slf4j.Logger
+import kafka.utils.Logging
 
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 
-object MetricWebServer {
+object MetricWebServer extends Logging {
 
   private val started = new AtomicBoolean(false)
   private val PORT = 9999
-  private val log = initLog()
 
   def start(brokerId: Int, replicaManager: ReplicaManager): Unit = {
     if (started.get()) return
@@ -33,7 +31,7 @@ object MetricWebServer {
 
       server.createContext("/metrics", new MetricsHandler)
       server.start()
-      log.info(s"metric collect web server started on port $PORT, broker id $brokerId")
+      info(s"metric collect web server started on port $PORT, broker id $brokerId")
       started.set(true)
     }
   }
@@ -49,7 +47,7 @@ object MetricWebServer {
       exchange.close()
 
       val totalCost = System.currentTimeMillis() - begin
-      log.info(s"collect finished, counter ${AbstractCollector.collectCounter()}, size ${resp.length} byte, total time cost $totalCost ms")
+      info(s"collect finished, metrics counter ${AbstractCollector.collectCounter()}, size ${resp.length} byte, total time cost $totalCost ms")
     }
 
     private def doCollect(begin: Long): Array[Byte] = {
@@ -57,7 +55,7 @@ object MetricWebServer {
         MetricsCollector.collect()
       } catch {
         case e: Exception =>
-          log.error("collect metrics error", e)
+          error("collect metrics error", e)
           null
       }
 
@@ -67,13 +65,8 @@ object MetricWebServer {
         Array.empty[Byte]
       }
 
-      log.info(s"pure collect time cost ${System.currentTimeMillis() - begin} ms")
+      info(s"pure collect time cost ${System.currentTimeMillis() - begin} ms")
       result
     }
-  }
-
-  private def initLog(): Logger = {
-    val logContext = new LogContext("[metrics collect] ")
-    logContext.logger(classOf[MetricWebServer.type])
   }
 }    
