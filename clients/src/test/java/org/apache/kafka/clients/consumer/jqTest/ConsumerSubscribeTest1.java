@@ -86,7 +86,7 @@ public class ConsumerSubscribeTest1 {
         props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1000");
         props.put(ConsumerConfig.MAX_PARTITION_FETCH_BYTES_CONFIG, "2000");
         props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, "10000");
-		props.put(ConsumerConfig.CLIENT_ID_CONFIG, "test-consumer-subscribe-1");
+//		props.put(ConsumerConfig.CLIENT_ID_CONFIG, "test-consumer-subscribe-1");
 //        props.put(ConsumerConfig.CLIENT_ID_CONFIG, "consumer-test-1");
 //        props.put(ConsumerConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, "600000");
         return props;

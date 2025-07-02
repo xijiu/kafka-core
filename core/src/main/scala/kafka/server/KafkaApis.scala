@@ -572,7 +572,6 @@ class KafkaApis(val requestChannel: RequestChannel,
    * Handle a produce request
    */
   def handleProduceRequest(request: RequestChannel.Request): Unit = {
-    println("for test ::: producer client id : " + request.header.clientId())
     val produceRequest = request.body[ProduceRequest]
     val requestSize = request.sizeInBytes
 
@@ -594,17 +593,9 @@ class KafkaApis(val requestChannel: RequestChannel,
       produceRequest.data().topicData().asScala)(_.name())
 
     val producerClientInfo = producerMap.getOrElse(request.context.connectionId, new ProducerDescription())
-    val producerTopicSet = producerClientInfo.topics
 
     produceRequest.data.topicData.parallelStream().forEach(topic => topic.partitionData.forEach { partition =>
       val topicPartition = new TopicPartition(topic.name, partition.index)
-      val producerTopic = new ListProducersResponseData.ProducerTopic()
-      producerTopic.setTopicName(topic.name)
-      producerTopic.setPartition(partition.index)
-      producerTopic.setBrokerId(this.config.brokerId)
-      if (!producerTopicSet.contains(producerTopic)){
-        producerTopicSet.add(producerTopic)
-      }
 
       // This caller assumes the type is MemoryRecords and that is true on current serialization
       // We cast the type to avoid causing big change to code base.
@@ -700,7 +691,6 @@ class KafkaApis(val requestChannel: RequestChannel,
       producerClientInfo.setConnectionId(request.context.connectionId)
       producerClientInfo.setClientHost(request.session.clientAddress.getHostAddress.stripPrefix("/"))
       producerClientInfo.setUserName(request.session.sanitizedUser)
-      producerClientInfo.setTopics(producerTopicSet)
       producerClientInfo.setBrokerId(brokerId)
       producerClientInfo.setAcks(produceRequest.acks().toString)
       producerClientInfo.setTimeoutMs(produceRequest.timeout())
@@ -731,7 +721,6 @@ class KafkaApis(val requestChannel: RequestChannel,
   def handleFetchRequest(request: RequestChannel.Request): Unit = {
     val versionId = request.header.apiVersion
     val clientId = request.header.clientId
-    println("for test ::: consumer client id: " + clientId)
     val fetchRequest = request.body[FetchRequest]
     val fetchContext = fetchManager.newContext(
       fetchRequest.metadata,
@@ -760,7 +749,6 @@ class KafkaApis(val requestChannel: RequestChannel,
     val interesting = mutable.ArrayBuffer[(TopicPartition, FetchRequest.PartitionData)]()
 
     val consumerClientInfo = consumerMap.getOrElse(request.context.connectionId, new ConsumerDescription())
-    val consumerTopicSet = consumerClientInfo.topics
 
     if (fetchRequest.isFromFollower) {
       // The follower must have ClusterAction on ClusterResource in order to fetch partition data.
@@ -783,8 +771,6 @@ class KafkaApis(val requestChannel: RequestChannel,
         partitionDatas += topicPartition -> partitionData
       }
       val authorizedTopics = authHelper.filterByAuthorized(request.context, READ, TOPIC, partitionDatas)(_._1.topic)
-      
-      val newTopicPartitions = new util.ArrayList[ListConsumersResponseData.ConsumerTopic]()
       partitionDatas.foreach { case (topicPartition, data) =>
         if (!authorizedTopics.contains(topicPartition.topic))
           erroneous += topicPartition -> errorResponse(Errors.TOPIC_AUTHORIZATION_FAILED)
@@ -793,16 +779,7 @@ class KafkaApis(val requestChannel: RequestChannel,
         else
           {
             interesting += (topicPartition -> data)
-            val consumerTopic = new ListConsumersResponseData.ConsumerTopic()
-            consumerTopic.setTopicName(topicPartition.topic)
-            consumerTopic.setPartition(topicPartition.partition())
-            consumerTopic.setBrokerId(this.config.brokerId)
-            newTopicPartitions.add(consumerTopic)
           }
-      }
-      if (!consumerTopicSet.asScala.toSet.equals(newTopicPartitions.asScala.toSet)) {
-        consumerTopicSet.clear()
-        consumerTopicSet.addAll(newTopicPartitions)
       }
     }
 
@@ -1000,7 +977,6 @@ class KafkaApis(val requestChannel: RequestChannel,
           consumerClientInfo.setConnectionId(request.context.connectionId)
           consumerClientInfo.setClientHost(request.session.clientAddress.getHostAddress.stripPrefix("/"))
           consumerClientInfo.setUserName(request.session.sanitizedUser)
-          consumerClientInfo.setTopics(consumerTopicSet)
           consumerClientInfo.setBrokerId(this.brokerId)
           consumerClientInfo.setMaxWaitMs(fetchRequest.maxWait())
           consumerClientInfo.setMinBytes(fetchMinBytes)
