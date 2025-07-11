@@ -70,7 +70,10 @@ public class MetricsBasicCollector extends AbstractCollector {
             Object availableProcessors = attributes.get(1).getValue();
             String cpuRate = formatDouble((double) cpu * (int) availableProcessors * 100);
 
-            appendSingleSelfDefMetric(builder, "cpu_usage_size", cpuRate);
+            // 正常的cpu使用率，如果是4核的，那么使用率最高 400%
+            appendSingleSelfDefMetric(builder, "cpu_usage", cpuRate);
+            // jvm cpu使用率，最高100%
+            appendSingleSelfDefMetric(builder, "cpu_usage_limit_100", cpuRate);
         }
     }
 
