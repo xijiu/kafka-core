@@ -16,6 +16,8 @@ public abstract class AbstractCollector {
 
     private static volatile String brokerLabel = null;
 
+    protected static String selfDefPrefix = "self_def_";
+
     private static final ThreadLocal<Integer> collectMetricsCount = ThreadLocal.withInitial(() -> 0);
 
     public String collect() {
@@ -26,6 +28,10 @@ public abstract class AbstractCollector {
     }
 
     protected abstract String doCollect();
+
+    protected static void appendSingleSelfDefMetric(StringBuilder builder, String metricKey, String value) {
+        appendSingleMetric(builder, selfDefPrefix + metricKey, value);
+    }
 
     protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped

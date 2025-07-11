@@ -48,9 +48,12 @@ public class MetricsBasicCollector extends AbstractCollector {
             Object committed = compositeData.get("committed");
             String memoryRate = String.format("%.5f", ((Long) used).doubleValue() / ((Long) committed).doubleValue());
 
-            appendSingleMetric(builder, "memory_used_size", String.valueOf(used));
-            appendSingleMetric(builder, "memory_max_size", String.valueOf(committed));
-            appendSingleMetric(builder, "heap_memory_usage", memoryRate);
+            // 堆内存使用大小
+            appendSingleSelfDefMetric(builder, "memory_heap_used_size", String.valueOf(used));
+            // 堆内存最大大小
+            appendSingleSelfDefMetric(builder, "memory_heap_max_size", String.valueOf(committed));
+            // 堆内存使用率
+            appendSingleSelfDefMetric(builder, "memory_heap_usage", memoryRate);
         }
     }
 
@@ -67,7 +70,7 @@ public class MetricsBasicCollector extends AbstractCollector {
             Object availableProcessors = attributes.get(1).getValue();
             String cpuRate = formatDouble((double) cpu * (int) availableProcessors * 100);
 
-            appendSingleMetric(builder, "cpu_usage_size", cpuRate);
+            appendSingleSelfDefMetric(builder, "cpu_usage_size", cpuRate);
         }
     }
 

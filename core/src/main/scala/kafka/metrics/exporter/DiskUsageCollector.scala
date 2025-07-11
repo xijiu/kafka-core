@@ -1,7 +1,7 @@
 package kafka.metrics.exporter
 
 import kafka.metrics.AbstractCollector
-import kafka.metrics.AbstractCollector.appendSingleMetric
+import kafka.metrics.AbstractCollector.appendSingleSelfDefMetric
 import kafka.server.ReplicaManager
 import kafka.utils.Logging
 
@@ -13,9 +13,9 @@ object DiskUsageCollector extends AbstractCollector with Logging {
   def doCollect(): String = {
     val builder = new java.lang.StringBuilder()
     // 磁盘使用量
-    appendSingleMetric(builder, "disk_used_size", diskUsedSize())
+    appendSingleSelfDefMetric(builder, "disk_used_size", diskUsedSize())
     // 磁盘总大小
-    appendSingleMetric(builder, "disk_total_size", diskTotalSize())
+    appendSingleSelfDefMetric(builder, "disk_total_size", diskTotalSize())
 
     builder.toString
   }

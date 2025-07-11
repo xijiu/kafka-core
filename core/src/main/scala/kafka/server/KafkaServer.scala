@@ -407,7 +407,9 @@ class KafkaServer(
         isStartingUp.set(false)
         AppInfoParser.registerAppInfo(Server.MetricsPrefix, config.brokerId.toString, metrics, time.milliseconds())
         // start web server to collect metrics
-        MetricWebServer.start(config.brokerId, replicaManager)
+        if (config.startMetricsWebServer) {
+          MetricWebServer.start(config.brokerId, replicaManager)
+        }
         info("started")
       }
     }

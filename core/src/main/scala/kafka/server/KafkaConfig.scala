@@ -283,6 +283,9 @@ object Defaults {
   val QuorumLingerMs = RaftConfig.DEFAULT_QUORUM_LINGER_MS
   val QuorumRequestTimeoutMs = RaftConfig.DEFAULT_QUORUM_REQUEST_TIMEOUT_MS
   val QuorumRetryBackoffMs = RaftConfig.DEFAULT_QUORUM_RETRY_BACKOFF_MS
+
+  /** ********* metrics web server *********/
+  val StartMetricsWebServer = true
 }
 
 object KafkaConfig {
@@ -293,6 +296,9 @@ object KafkaConfig {
     System.out.println(configDef.toHtml(4, (config: String) => "brokerconfigs_" + config,
       DynamicBrokerConfig.dynamicConfigUpdateModes))
   }
+
+  /** ********* metrics web server ***********/
+  val StartMetricsWebServerProp = "metrics.start.web.server"
 
   /** ********* Zookeeper Configuration ***********/
   val ZkConnectProp = "zookeeper.connect"
@@ -1039,6 +1045,8 @@ object KafkaConfig {
     import ConfigDef.ValidString._
 
     new ConfigDef()
+      /** metrics web server */
+      .define(StartMetricsWebServerProp, BOOLEAN, true, HIGH, "")
 
       /** ********* Zookeeper Configuration ***********/
       .define(ZkConnectProp, STRING, null, HIGH, ZkConnectDoc)
@@ -1428,6 +1436,8 @@ class KafkaConfig(val props: java.util.Map[_, _], doLog: Boolean, dynamicConfigO
   private[server] def valuesFromThisConfig: util.Map[String, _] = super.values
   private[server] def valuesFromThisConfigWithPrefixOverride(prefix: String): util.Map[String, AnyRef] =
     super.valuesWithPrefixOverride(prefix)
+
+  val startMetricsWebServer: Boolean = getBoolean(KafkaConfig.StartMetricsWebServerProp)
 
   /** ********* Zookeeper Configuration ***********/
   val zkConnect: String = getString(KafkaConfig.ZkConnectProp)
