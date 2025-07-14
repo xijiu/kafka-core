@@ -8,7 +8,7 @@ object MetricsCollector {
   private var init = false
 
   private val collectorArr: Array[AbstractCollector] = Array(
-    new MetricsJMXCollector,
+//    new MetricsJMXCollector,
     new MetricsBasicCollector,
     DiskUsageCollector
   )
