@@ -19,6 +19,10 @@ public class MetricsJMXCollector extends AbstractCollector {
 
     @Override
     public String doCollect() {
+        // TODO just for test, remember to delete it
+        if (1 == 1) {
+            return "";
+        }
         StringBuilder builder = new StringBuilder();
         // 收集kafka标准的JMX指标
         collectJMXMetrics(builder);
