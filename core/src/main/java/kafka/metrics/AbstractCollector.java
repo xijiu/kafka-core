@@ -54,6 +54,9 @@ public abstract class AbstractCollector {
     private static void appendBatch(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         for (MetricBean metricBean : metricBeans) {
             appendSingle(builder, metricKey, metricBean.metricName, transfer.transfer(metricBean.metric));
+            if (1 == 1) {
+                break;
+            }
         }
     }
 
