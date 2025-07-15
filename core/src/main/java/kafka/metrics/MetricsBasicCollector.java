@@ -16,7 +16,7 @@ import java.util.List;
  */
 public class MetricsBasicCollector extends AbstractCollector {
 
-    private static final Logger log = initLog();
+    private static final Logger log = new LogContext().logger(MetricsBasicCollector.class);
 
     private static final Collector[] collectors = {
             new MemoryCollector(), new CpuCollector()
@@ -85,8 +85,4 @@ public class MetricsBasicCollector extends AbstractCollector {
         return String.format("%.2f", val);
     }
 
-    private static Logger initLog() {
-        LogContext logContext = new LogContext("[metrics collect] ");
-        return logContext.logger(MetricsBasicCollector.class);
-    }
 }

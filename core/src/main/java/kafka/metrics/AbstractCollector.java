@@ -2,6 +2,8 @@ package kafka.metrics;
 
 import com.yammer.metrics.core.Metric;
 import com.yammer.metrics.core.MetricName;
+import org.apache.kafka.common.utils.LogContext;
+import org.slf4j.Logger;
 
 import java.util.List;
 
@@ -9,6 +11,8 @@ import java.util.List;
  * 用来收集指标的服务
  */
 public abstract class AbstractCollector {
+
+    private static final Logger log = new LogContext().logger(AbstractCollector.class);;
 
     private static volatile boolean init = false;
 
@@ -30,26 +34,26 @@ public abstract class AbstractCollector {
     protected abstract String doCollect();
 
     protected static void appendSingleSelfDefMetric(StringBuilder builder, String metricKey, String value) {
-        appendSingleMetric(builder, selfDefPrefix + metricKey, value, Type.Gauge);
+        appendSingleMetric(builder, selfDefPrefix + metricKey, value);
     }
 
-    protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value, Type type) {
+    protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped
-        appendType(builder, metricKey, type);
+        appendType(builder, metricKey);
         // 接下来拼接每个指标项的具体内容
         appendSingle(builder, metricKey, null, value);
     }
 
     protected static void appendBatchMetrics(StringBuilder builder, String metricKey, List<MetricBean> metricBeans,
-                                             Transfer transfer, Type type) {
+                                             Transfer transfer) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped
-        appendType(builder, metricKey, type);
+        appendType(builder, metricKey);
         // 接下来拼接每个指标项的具体内容
         appendBatch(builder, metricKey, metricBeans, transfer);
     }
 
-    private static void appendType(StringBuilder builder, String metricKey, Type type) {
-        builder.append("# TYPE ").append(metricKey.toLowerCase()).append(" ").append(type.name).append("\n");
+    private static void appendType(StringBuilder builder, String metricKey) {
+        builder.append("# TYPE ").append(metricKey.toLowerCase()).append(" ").append(Type.Gauge.name).append("\n");
     }
 
     private static void appendBatch(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
@@ -60,6 +64,7 @@ public abstract class AbstractCollector {
 
     private static void appendSingle(StringBuilder builder, String metricKey, MetricName metricName, String value) {
         incrementCounter();
+        value = isValidValue(metricKey, value) ? value : "0";
         builder.append(metricKey.toLowerCase());
         String scope = metricName == null ? null : metricName.getScope();
         if (scope == null || scope.isEmpty()) {
@@ -69,6 +74,14 @@ public abstract class AbstractCollector {
             builder.append("{").append(getBrokerLabel()).append(",").append(labels).append("} ").append(value);
         }
         builder.append("\n");
+    }
+
+    private static boolean isValidValue(String metricKey, String value) {
+        boolean matches = value.matches("^[0-9.]+$");
+        if (!matches) {
+            log.info("invalid value {}, the metricKey is {}, it will transfer to 0", metricKey, value);
+        }
+        return false;
     }
 
     private static String transScopeToLabel(String scope) {

@@ -11,11 +11,18 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 用来收集指标的服务
  */
 public class MetricsJMXCollector extends AbstractCollector {
+
+    private static final Set<String> BLACK_METRIC_KEY_SET = Stream.of(
+            "kafkaserver_clusterid", "sessionexpirelistener_sessionstate",
+            "socketserver_controlplanenetworkprocessoravgidlepercent").collect(Collectors.toSet());
 
     @Override
     public String doCollect() {
@@ -38,6 +45,11 @@ public class MetricsJMXCollector extends AbstractCollector {
             if (metricBeans == null || metricBeans.isEmpty()) {
                 continue;
             }
+            if (isInvalidMetricKey(metricKey)) {
+                continue;
+            }
+
+            metricKey = adjustMetricKey(metricKey);
             MetricBean metricBean = metricBeans.get(0);
             if (metricBean.metric instanceof Meter) {
                 appendForMeter(builder, metricKey, metricBeans);
@@ -49,6 +61,19 @@ public class MetricsJMXCollector extends AbstractCollector {
                 appendForTimer(builder, metricKey, metricBeans);
             }
         }
+    }
+
+    private boolean isInvalidMetricKey(String metricKey) {
+        if (metricKey == null || metricKey.isEmpty()) {
+            return true;
+        }
+        return BLACK_METRIC_KEY_SET.contains(metricKey.toLowerCase());
+    }
+
+    private String adjustMetricKey(String metricKey) {
+        return metricKey
+                .replaceAll("-", "_")
+                .toLowerCase();
     }
 
     private void appendForTimer(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {
@@ -65,7 +90,7 @@ public class MetricsJMXCollector extends AbstractCollector {
     }
 
     private void appendForGauge(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {
-        appendBatchMetrics(builder, metricKey, metricBeans, metric -> String.valueOf(((Gauge<?>) metric).value()), Type.Gauge);
+        appendBatchMetrics(builder, metricKey, metricBeans, metric -> String.valueOf(((Gauge<?>) metric).value()));
     }
 
     private void appendForMeter(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {
@@ -77,17 +102,17 @@ public class MetricsJMXCollector extends AbstractCollector {
 
     private void appendOneMinuteRate(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_oneminuterate";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
     }
 
     private void appendSum(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_sum";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
     }
 
     private void appendCount(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_count";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
     }
 
     /**
