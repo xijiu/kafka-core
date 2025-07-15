@@ -30,33 +30,31 @@ public abstract class AbstractCollector {
     protected abstract String doCollect();
 
     protected static void appendSingleSelfDefMetric(StringBuilder builder, String metricKey, String value) {
-        appendSingleMetric(builder, selfDefPrefix + metricKey, value);
+        appendSingleMetric(builder, selfDefPrefix + metricKey, value, Type.Gauge);
     }
 
-    protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value) {
+    protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value, Type type) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped
-        appendType(builder, metricKey);
+        appendType(builder, metricKey, type);
         // 接下来拼接每个指标项的具体内容
         appendSingle(builder, metricKey, null, value);
     }
 
-    protected static void appendBatchMetrics(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
+    protected static void appendBatchMetrics(StringBuilder builder, String metricKey, List<MetricBean> metricBeans,
+                                             Transfer transfer, Type type) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped
-        appendType(builder, metricKey);
+        appendType(builder, metricKey, type);
         // 接下来拼接每个指标项的具体内容
         appendBatch(builder, metricKey, metricBeans, transfer);
     }
 
-    private static void appendType(StringBuilder builder, String metricKey) {
-        builder.append("# TYPE ").append(metricKey.toLowerCase()).append(" untyped\n");
+    private static void appendType(StringBuilder builder, String metricKey, Type type) {
+        builder.append("# TYPE ").append(metricKey.toLowerCase()).append(" ").append(type.name).append("\n");
     }
 
     private static void appendBatch(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         for (MetricBean metricBean : metricBeans) {
             appendSingle(builder, metricKey, metricBean.metricName, transfer.transfer(metricBean.metric));
-            if (1 == 1) {
-                break;
-            }
         }
     }
 
@@ -132,5 +130,17 @@ public abstract class AbstractCollector {
     @FunctionalInterface
     protected interface Transfer {
         String transfer(Metric metric);
+
+    }
+    protected enum Type {
+        Gauge("gauge"),
+        Counter("counter"),
+        Histogram("histogram"),
+        Untyped("untyped");
+
+        Type(String name) {
+            this.name = name;
+        }
+        public final String name;
     }
 }

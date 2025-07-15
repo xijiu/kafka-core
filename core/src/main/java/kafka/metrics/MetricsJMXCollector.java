@@ -19,10 +19,6 @@ public class MetricsJMXCollector extends AbstractCollector {
 
     @Override
     public String doCollect() {
-        // TODO just for test, remember to delete it
-        if (1 == 1) {
-            return "";
-        }
         StringBuilder builder = new StringBuilder();
         // 收集kafka标准的JMX指标
         collectJMXMetrics(builder);
@@ -69,7 +65,7 @@ public class MetricsJMXCollector extends AbstractCollector {
     }
 
     private void appendForGauge(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {
-        appendBatchMetrics(builder, metricKey, metricBeans, metric -> String.valueOf(((Gauge<?>) metric).value()));
+        appendBatchMetrics(builder, metricKey, metricBeans, metric -> String.valueOf(((Gauge<?>) metric).value()), Type.Gauge);
     }
 
     private void appendForMeter(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {
@@ -81,17 +77,17 @@ public class MetricsJMXCollector extends AbstractCollector {
 
     private void appendOneMinuteRate(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_oneminuterate";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
     }
 
     private void appendSum(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_sum";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
     }
 
     private void appendCount(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
         metricKey += "_count";
-        appendBatchMetrics(builder, metricKey, metricBeans, transfer);
+        appendBatchMetrics(builder, metricKey, metricBeans, transfer, Type.Gauge);
     }
 
     /**
