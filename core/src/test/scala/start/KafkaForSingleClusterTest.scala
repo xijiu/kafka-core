@@ -83,14 +83,26 @@ object KafkaForSingleClusterTest extends Logging {
   def main(args: Array[String]): Unit = {
     var newArgs = args
     newArgs = Array("/Users/likangning/company/kafka/kafka-core/config/server.properties")
+    
+    val userName = System.getProperty("user.name").toLowerCase
+    if (userName == "sean") {
+      newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
+    }
 
     try {
       // args中配置kafka启动配置路径：server.properties
       val serverProps = getPropsFromArgs(newArgs)
+      
       serverProps.setProperty("kafka.logs.dir", "/Users/likangning/kafka/kafka4")
       serverProps.setProperty("log.dirs", "/Users/likangning/kafka/kafka4")
       serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka121")
       serverProps.setProperty("federation.mode", "false")
+      
+      if (userName == "sean") {
+        serverProps.setProperty("kafka.logs.dir", "/Users/sean/kafka/kafka_metrics/logs")
+        serverProps.setProperty("log.dirs", "/Users/sean/kafka/kafka_metrics/broker0")
+        serverProps.setProperty("zookeeper.connect", "localhost:2181/kafka_metrics")
+      }
       println(s"for test ::: serverProps are $serverProps")
 
       val server = buildServer(serverProps)
