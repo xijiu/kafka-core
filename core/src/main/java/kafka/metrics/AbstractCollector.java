@@ -5,6 +5,7 @@ import com.yammer.metrics.core.MetricName;
 import org.apache.kafka.common.utils.LogContext;
 import org.slf4j.Logger;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -77,11 +78,13 @@ public abstract class AbstractCollector {
     }
 
     private static boolean isValidValue(String metricKey, String value) {
-        boolean matches = value.matches("^[0-9.]+$");
-        if (!matches) {
+        try {
+            new BigDecimal(value);
+            return true;
+        } catch (NumberFormatException e) {
             log.info("invalid value {}, the metricKey is {}, it will transfer to 0", metricKey, value);
+            return false;
         }
-        return false;
     }
 
     private static String transScopeToLabel(String scope) {
