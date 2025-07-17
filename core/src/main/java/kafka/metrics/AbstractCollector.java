@@ -13,7 +13,7 @@ import java.util.List;
  */
 public abstract class AbstractCollector {
 
-    private static final Logger log = new LogContext().logger(AbstractCollector.class);;
+    protected static final Logger log = new LogContext().logger(AbstractCollector.class);;
 
     private static volatile boolean init = false;
 

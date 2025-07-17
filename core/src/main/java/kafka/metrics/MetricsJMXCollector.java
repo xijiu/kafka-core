@@ -45,11 +45,11 @@ public class MetricsJMXCollector extends AbstractCollector {
             if (metricBeans == null || metricBeans.isEmpty()) {
                 continue;
             }
-            if (isInvalidMetricKey(metricKey)) {
+            metricKey = adjustMetricKey(metricKey);
+            if (!isValidMetricKey(metricKey)) {
                 continue;
             }
 
-            metricKey = adjustMetricKey(metricKey);
             MetricBean metricBean = metricBeans.get(0);
             if (metricBean.metric instanceof Meter) {
                 appendForMeter(builder, metricKey, metricBeans);
@@ -63,11 +63,16 @@ public class MetricsJMXCollector extends AbstractCollector {
         }
     }
 
-    private boolean isInvalidMetricKey(String metricKey) {
-        if (metricKey == null || metricKey.isEmpty()) {
-            return true;
+    private boolean isValidMetricKey(String metricKey) {
+        if (metricKey != null && !metricKey.isEmpty()) {
+            if (metricKey.matches("[a-z_]+")) {
+                return !BLACK_METRIC_KEY_SET.contains(metricKey);
+            } else {
+                log.info("The metric key {} is invalid", metricKey);
+            }
         }
-        return BLACK_METRIC_KEY_SET.contains(metricKey.toLowerCase());
+
+        return false;
     }
 
     private String adjustMetricKey(String metricKey) {
