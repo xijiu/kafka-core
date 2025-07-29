@@ -45,7 +45,7 @@ public class MetricsJMXCollector extends AbstractCollector {
             if (metricBeans == null || metricBeans.isEmpty()) {
                 continue;
             }
-            metricKey = adjustMetricKey(metricKey);
+            metricKey = formatToPrometheus(metricKey);
             if (!isValidMetricKey(metricKey)) {
                 continue;
             }
@@ -73,12 +73,6 @@ public class MetricsJMXCollector extends AbstractCollector {
         }
 
         return false;
-    }
-
-    private String adjustMetricKey(String metricKey) {
-        return metricKey
-                .replaceAll("-", "_")
-                .toLowerCase();
     }
 
     private void appendForTimer(StringBuilder builder, String metricKey, List<MetricBean> metricBeans) {

@@ -92,7 +92,7 @@ public abstract class AbstractCollector {
         String[] splitArr = scope.split("\\.");
         for (int i = 0; i < splitArr.length; i++) {
             if (i % 2 == 0) {
-                sb.append(splitArr[i]).append("=");
+                sb.append(formatToPrometheus(splitArr[i])).append("=");
             } else {
                 sb.append("\"").append(splitArr[i]).append("\"");
                 if (i < splitArr.length - 1) {
@@ -124,6 +124,15 @@ public abstract class AbstractCollector {
 
     public static int collectCounter() {
         return collectMetricsCount.get();
+    }
+
+    protected static String formatToPrometheus(String metricKey) {
+        if (metricKey == null || metricKey.isEmpty()) {
+            return metricKey;
+        }
+        return metricKey
+                .replaceAll("-", "_")
+                .toLowerCase();
     }
 
     protected static class MetricBean {

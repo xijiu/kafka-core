@@ -13,10 +13,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 object MetricWebServer extends Logging {
 
   private val started = new AtomicBoolean(false)
-  private val PORT = 9999
+  private var PORT = -1
 
-  def start(brokerId: Int, replicaManager: ReplicaManager): Unit = {
+  def start(brokerId: Int, replicaManager: ReplicaManager, port: Int): Unit = {
     if (started.get()) return
+
+    PORT = port
 
     this.synchronized {
       if (started.get()) return
@@ -41,7 +43,7 @@ object MetricWebServer extends Logging {
       val begin = System.currentTimeMillis()
       val resp = doCollect(begin)
 
-      exchange.getResponseHeaders().add("Content-Type", "text/html; charset=UTF-8")
+      exchange.getResponseHeaders().add("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
       exchange.sendResponseHeaders(200, resp.length)
       exchange.getResponseBody().write(resp)
       exchange.close()

@@ -299,6 +299,7 @@ object KafkaConfig {
 
   /** ********* metrics web server ***********/
   val StartMetricsWebServerProp = "metrics.start.web.server"
+  val StartMetricsWebServerPortProp = "metrics.start.web.server.port"
 
   /** ********* Zookeeper Configuration ***********/
   val ZkConnectProp = "zookeeper.connect"
@@ -1047,6 +1048,7 @@ object KafkaConfig {
     new ConfigDef()
       /** metrics web server */
       .define(StartMetricsWebServerProp, BOOLEAN, true, HIGH, "")
+      .define(StartMetricsWebServerPortProp, INT, 9999, HIGH, "")
 
       /** ********* Zookeeper Configuration ***********/
       .define(ZkConnectProp, STRING, null, HIGH, ZkConnectDoc)
@@ -1438,6 +1440,7 @@ class KafkaConfig(val props: java.util.Map[_, _], doLog: Boolean, dynamicConfigO
     super.valuesWithPrefixOverride(prefix)
 
   val startMetricsWebServer: Boolean = getBoolean(KafkaConfig.StartMetricsWebServerProp)
+  val startMetricsWebServerPort: Int = getInt(KafkaConfig.StartMetricsWebServerPortProp)
 
   /** ********* Zookeeper Configuration ***********/
   val zkConnect: String = getString(KafkaConfig.ZkConnectProp)
