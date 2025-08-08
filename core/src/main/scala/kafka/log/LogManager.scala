@@ -1110,6 +1110,9 @@ class LogManager(logDirs: Seq[File],
     if (diff <= 0) {
       return 0
     }
+    if (totalLargeDirNum <= 0) {
+      return 0
+    }
 
     // 计算分区的平均保留水位，不考虑设置压缩的topic
     var reservesSize = (initialDefaultConfig.retentionTotalSize - totalSmallDirSize) / totalLargeDirNum
@@ -1133,6 +1136,9 @@ class LogManager(logDirs: Seq[File],
 
     // 计算保留水位上平均保留size， diff为存储超出部分大小
     val upReverseDiff = totalUpReverseSize - diff
+    if (upReverseDiff <= 0) {
+      return 0
+    }
     val upReverseReservesSize = upReverseDiff / totalUpReverseNumber
 
     // 计算每个分区待删除的大小，只考虑topicPartition目录大于平均保留水位的存储目录
