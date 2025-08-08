@@ -5,9 +5,7 @@ import kafka.metrics.AbstractCollector.appendSingleSelfDefMetric
 import kafka.server.ReplicaManager
 import kafka.utils.Logging
 
-object DiskUsageCollector extends AbstractCollector with Logging {
-
-  var replicaManager: ReplicaManager = _
+class DiskUsageCollector(private val replicaManager: ReplicaManager) extends AbstractCollector with Logging {
 
   @Override
   def doCollect(): String = {

@@ -38,6 +38,10 @@ public abstract class AbstractCollector {
         appendSingleMetric(builder, selfDefPrefix + metricKey, value);
     }
 
+    protected static void appendBatchSelfDefMetric(StringBuilder builder, String metricKey, List<MetricBean> metricBeans, Transfer transfer) {
+        appendBatchMetrics(builder, selfDefPrefix + metricKey, metricBeans, transfer);
+    }
+
     protected static void appendSingleMetric(StringBuilder builder, String metricKey, String value) {
         // 首先拼接定义，例如：# TYPE requestmetrics_localtimems_sum untyped
         appendType(builder, metricKey);

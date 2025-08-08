@@ -1,8 +1,9 @@
 package kafka.metrics.exporter
 
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
+import kafka.coordinator.group.GroupMetadataManager
 import kafka.metrics.AbstractCollector
-import kafka.server.ReplicaManager
+import kafka.server.{KafkaConfig, ReplicaManager}
 import kafka.utils.Logging
 
 import java.io.IOException
@@ -14,16 +15,20 @@ object MetricWebServer extends Logging {
 
   private val started = new AtomicBoolean(false)
   private var PORT = -1
+  private var metricsCollector: Option[MetricsCollector] = None
 
-  def start(brokerId: Int, replicaManager: ReplicaManager, port: Int): Unit = {
+  def start(config: KafkaConfig,
+            replicaManager: ReplicaManager,
+            groupManager: GroupMetadataManager): Unit = {
     if (started.get()) return
 
-    PORT = port
+    PORT = config.startMetricsWebServerPort
+    val brokerId = config.brokerId
 
     this.synchronized {
       if (started.get()) return
 
-      MetricsCollector.init(brokerId, replicaManager)
+      metricsCollector = Option.apply(new MetricsCollector(brokerId, replicaManager, groupManager))
 
       val server = try {
         HttpServer.create(new InetSocketAddress(PORT), 5)
@@ -54,7 +59,7 @@ object MetricWebServer extends Logging {
 
     private def doCollect(begin: Long): Array[Byte] = {
       val metricsContent = try {
-        MetricsCollector.collect()
+        metricsCollector.get.collect()
       } catch {
         case e: Exception =>
           error("collect metrics error", e)

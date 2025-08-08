@@ -1,20 +1,23 @@
 package kafka.metrics.exporter
 
+import kafka.coordinator.group.GroupMetadataManager
 import kafka.metrics.{AbstractCollector, MetricsBasicCollector, MetricsJMXCollector}
 import kafka.server.ReplicaManager
 
-object MetricsCollector {
+class MetricsCollector(private val brokerId: Int,
+                       private val replicaManager: ReplicaManager,
+                       private val groupManager: GroupMetadataManager) {
 
-  private var init = false
+  AbstractCollector.init(brokerId)
 
   private val collectorArr: Array[AbstractCollector] = Array(
     new MetricsJMXCollector,
     new MetricsBasicCollector,
-    DiskUsageCollector
+    new DiskUsageCollector(replicaManager),
+    new GroupCommitedOffsetCollector(groupManager)
   )
 
   def collect(): String = {
-    if (!init) throw new IllegalStateException("Metrics collector not initialized")
     AbstractCollector.reset()
 
     val result = new StringBuilder
@@ -27,13 +30,5 @@ object MetricsCollector {
     })
 
     result.toString
-  }
-
-  def init(brokerId: Int, replicaManager: ReplicaManager): Unit = {
-    if (!init) {
-      AbstractCollector.init(brokerId)
-      DiskUsageCollector.replicaManager = replicaManager
-      init = true
-    }
   }
 }    
