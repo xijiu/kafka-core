@@ -20,9 +20,26 @@ import java.util.stream.Stream;
  */
 public class MetricsJMXCollector extends AbstractCollector {
 
+    /** 黑名单中的指标，这些指标统一不会被采集 */
     private static final Set<String> BLACK_METRIC_KEY_SET = Stream.of(
             "kafkaserver_clusterid", "sessionexpirelistener_sessionstate",
             "socketserver_controlplanenetworkprocessoravgidlepercent").collect(Collectors.toSet());
+
+    /** 进行采集的指标集合 */
+    private static final Set<String> COLLECT_METRIC_KEY_SET = Stream.of(
+            "kafkacontroller_activecontrollercount",    // controller个数
+            "kafkacontroller_globaltopiccount",     // 全量topic个数
+            "replicamanager_partitioncount",    // 分区总数
+            "replicamanager_leadercount",   // leader分区总数
+            "brokertopicmetrics_bytesinpersec",   // 当前broker每秒写入流量
+            "brokertopicmetrics_bytesoutpersec",  // 当前broker每秒消费流量
+            "brokertopicmetrics_messagesinpersec",    // 当前broker每秒接收消息条数
+            "requestmetrics_totaltimems",   // broker延迟相关信息
+            "kafkarequesthandlerpool_requesthandleravgidlepercent",   // 网络线程使用率
+            "kafkacontroller_offlinepartitionscount", // 离线分区数量
+            "replicamanager_underreplicatedpartitions", // 未同步分区数量
+            "log_logendoffset" // topic的LEO
+    ).collect(Collectors.toSet());
 
     @Override
     public String doCollect() {
@@ -49,6 +66,7 @@ public class MetricsJMXCollector extends AbstractCollector {
             if (!isValidMetricKey(metricKey)) {
                 continue;
             }
+            metricBeans = convertMetricBeanList(metricKey, metricBeans);
 
             MetricBean metricBean = metricBeans.get(0);
             if (metricBean.metric instanceof Meter) {
@@ -63,10 +81,31 @@ public class MetricsJMXCollector extends AbstractCollector {
         }
     }
 
+    private List<MetricBean> convertMetricBeanList(String metricKey, List<MetricBean> metricBeans) {
+//        if ("log_logendoffset".equals(metricKey)) {
+//            metricBeans = convertForLogEndOffset(metricBeans);
+//        }
+        return metricBeans;
+    }
+
+//    private List<MetricBean> convertForLogEndOffset(List<MetricBean> metricBeans) {
+//        Map<String, Long> map = new HashMap<>();
+//
+//        for (MetricBean metricBean : metricBeans) {
+//            metricBean.metricName.get
+//        }
+//
+//        for (Map.Entry<String, Long> entry : map.entrySet()) {
+//            String metricKey = entry.getKey();
+//        }
+//        return null;
+//    }
+
     private boolean isValidMetricKey(String metricKey) {
         if (metricKey != null && !metricKey.isEmpty()) {
             if (metricKey.matches("[a-z_]+")) {
-                return !BLACK_METRIC_KEY_SET.contains(metricKey);
+                return COLLECT_METRIC_KEY_SET.contains(metricKey)
+                        && !BLACK_METRIC_KEY_SET.contains(metricKey);
             } else {
                 log.info("The metric key {} is invalid", metricKey);
             }

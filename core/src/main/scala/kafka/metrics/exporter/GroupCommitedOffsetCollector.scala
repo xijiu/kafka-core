@@ -38,7 +38,8 @@ class GroupCommitedOffsetCollector(private val groupManager: GroupMetadataManage
 
         // scope的格式以.隔开，如： partition.8.topic.batch_create_topic_test_2
         val scope = "group." + group.groupId + ".topic." + topic + ".partition." + partition
-        val metricName = new MetricName("group", "type", "name", scope)
+        val mbeanName = "group=" + group.groupId + ",topic=" + topic + ",partition=" + partition
+        val metricName = new MetricName("group", "type", "name", scope, mbeanName)
         val metric = new Gauge[Long]() {
           override def value: Long = leo
         }

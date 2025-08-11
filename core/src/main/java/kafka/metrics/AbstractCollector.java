@@ -6,7 +6,9 @@ import org.apache.kafka.common.utils.LogContext;
 import org.slf4j.Logger;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 用来收集指标的服务
@@ -75,7 +77,7 @@ public abstract class AbstractCollector {
         if (scope == null || scope.isEmpty()) {
             builder.append("{").append(getBrokerLabel()).append("} ").append(value);
         } else {
-            String labels = transScopeToLabel(scope);
+            String labels = transScopeToLabel(scope, metricName.getMBeanName());
             builder.append("{").append(getBrokerLabel()).append(",").append(labels).append("} ").append(value);
         }
         builder.append("\n");
@@ -91,20 +93,41 @@ public abstract class AbstractCollector {
         }
     }
 
-    private static String transScopeToLabel(String scope) {
+    private static String transScopeToLabel(String scope, String mbeanName) {
         StringBuilder sb = new StringBuilder();
+        Map<String, String> map = transMbeanNameToMap(mbeanName);
         String[] splitArr = scope.split("\\.");
         for (int i = 0; i < splitArr.length; i++) {
             if (i % 2 == 0) {
-                sb.append(formatToPrometheus(splitArr[i])).append("=");
-            } else {
-                sb.append("\"").append(splitArr[i]).append("\"");
-                if (i < splitArr.length - 1) {
-                    sb.append(",");
+                // append key
+                String key = splitArr[i];
+                sb.append(formatToPrometheus(key)).append("=");
+
+                // append value
+                String value = "";
+                if (map.containsKey(key)) {
+                    value = map.get(key);
                 }
+                sb.append("\"").append(value).append("\",");
             }
         }
+
+        if (sb.length() > 0) {
+            sb.deleteCharAt(sb.length() - 1);
+        }
         return sb.toString();
+    }
+
+    private static Map<String, String> transMbeanNameToMap(String mbeanName) {
+        Map<String, String> map = new HashMap<>();
+        String[] split = mbeanName.split(",");
+        for (String element : split) {
+            String[] keyAndValue = element.split("=");
+            if (keyAndValue.length == 2) {
+                map.put(keyAndValue[0], keyAndValue[1]);
+            }
+        }
+        return map;
     }
 
     private static String getBrokerLabel() {
