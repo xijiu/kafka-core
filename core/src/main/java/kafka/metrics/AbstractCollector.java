@@ -162,12 +162,18 @@ public abstract class AbstractCollector {
                 .toLowerCase();
     }
 
-    protected static class MetricBean {
+    public static class MetricBean {
         protected final MetricName metricName;
         protected final Metric metric;
         public MetricBean(MetricName metricName, Metric metric) {
             this.metricName = metricName;
             this.metric = metric;
+        }
+        public MetricName getMetricName() {
+            return metricName;
+        }
+        public Metric getMetric() {
+            return metric;
         }
     }
 

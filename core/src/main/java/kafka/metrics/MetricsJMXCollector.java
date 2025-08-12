@@ -6,6 +6,8 @@ import com.yammer.metrics.core.Meter;
 import com.yammer.metrics.core.Metric;
 import com.yammer.metrics.core.MetricName;
 import com.yammer.metrics.core.Timer;
+import kafka.metrics.converter.Converter;
+import kafka.metrics.converter.LogEndOffsetConverter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,6 +42,8 @@ public class MetricsJMXCollector extends AbstractCollector {
             "replicamanager_underreplicatedpartitions", // 未同步分区数量
             "log_logendoffset" // topic的LEO
     ).collect(Collectors.toSet());
+
+    private static final List<Converter> CONVERTERS = Stream.of(new LogEndOffsetConverter()).collect(Collectors.toList());
 
     @Override
     public String doCollect() {
@@ -82,24 +86,13 @@ public class MetricsJMXCollector extends AbstractCollector {
     }
 
     private List<MetricBean> convertMetricBeanList(String metricKey, List<MetricBean> metricBeans) {
-//        if ("log_logendoffset".equals(metricKey)) {
-//            metricBeans = convertForLogEndOffset(metricBeans);
-//        }
+        for (Converter converter : CONVERTERS) {
+            if (converter.metricKey().equals(metricKey)) {
+                return converter.convert(metricBeans);
+            }
+        }
         return metricBeans;
     }
-
-//    private List<MetricBean> convertForLogEndOffset(List<MetricBean> metricBeans) {
-//        Map<String, Long> map = new HashMap<>();
-//
-//        for (MetricBean metricBean : metricBeans) {
-//            metricBean.metricName.get
-//        }
-//
-//        for (Map.Entry<String, Long> entry : map.entrySet()) {
-//            String metricKey = entry.getKey();
-//        }
-//        return null;
-//    }
 
     private boolean isValidMetricKey(String metricKey) {
         if (metricKey != null && !metricKey.isEmpty()) {
