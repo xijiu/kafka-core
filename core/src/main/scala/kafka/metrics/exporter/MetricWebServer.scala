@@ -3,7 +3,7 @@ package kafka.metrics.exporter
 import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
 import kafka.coordinator.group.GroupMetadataManager
 import kafka.metrics.AbstractCollector
-import kafka.server.{KafkaConfig, ReplicaManager}
+import kafka.server.{KafkaConfig, ReplicaManager, ZkMetadataCache}
 import kafka.utils.Logging
 
 import java.io.IOException
@@ -19,7 +19,8 @@ object MetricWebServer extends Logging {
 
   def start(config: KafkaConfig,
             replicaManager: ReplicaManager,
-            groupManager: GroupMetadataManager): Unit = {
+            groupManager: GroupMetadataManager,
+            metadataCache: ZkMetadataCache): Unit = {
     if (started.get()) return
 
     PORT = config.startMetricsWebServerPort
@@ -28,7 +29,7 @@ object MetricWebServer extends Logging {
     this.synchronized {
       if (started.get()) return
 
-      metricsCollector = Option.apply(new MetricsCollector(brokerId, replicaManager, groupManager))
+      metricsCollector = Option.apply(new MetricsCollector(brokerId, replicaManager, groupManager, metadataCache, config.interBrokerListenerName))
 
       val server = try {
         HttpServer.create(new InetSocketAddress(PORT), 5)

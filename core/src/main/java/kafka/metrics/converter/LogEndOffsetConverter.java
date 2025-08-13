@@ -4,6 +4,8 @@ import com.yammer.metrics.core.Gauge;
 import com.yammer.metrics.core.Metric;
 import com.yammer.metrics.core.MetricName;
 import kafka.metrics.AbstractCollector;
+import org.apache.kafka.common.Cluster;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.utils.LogContext;
 import org.slf4j.Logger;
 
@@ -11,29 +13,48 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class LogEndOffsetConverter implements Converter {
 
     private static final Logger log = new LogContext().logger(LogEndOffsetConverter.class);
 
     @Override
-    public String metricKey() {
+    public String originMetricKey() {
         return "log_logendoffset";
     }
 
     @Override
-    public List<AbstractCollector.MetricBean> convert(List<AbstractCollector.MetricBean> beanList) {
+    public String convertMetricKey() {
+        return AbstractCollector.selfDefPrefix + "log_topic_logendoffset";
+    }
+
+    @Override
+    public List<AbstractCollector.MetricBean> convert(List<AbstractCollector.MetricBean> beanList,
+                                                      Cluster cluster, int currentBrokerId) {
         if (beanList == null || beanList.isEmpty()) {
             return beanList;
         }
         try {
+            // 将数据转换为结构化的列表
             List<LogEndOffsetBean> logEndOffsetList = toLogEndOffsetBean(beanList);
-            Map<String, Long> topicAndLeoMap = collectTopicAndLeo(logEndOffsetList);
+            // 只保留leader的partition数据
+            logEndOffsetList = filterLeaderTopicPartition(logEndOffsetList, cluster, currentBrokerId);
+            // 按照topic粒度收集LEO信息
+            Map<String, Long> topicAndLeoMap = collectToTopicAndLeo(logEndOffsetList);
+            // 转换为MetricBean的形式
             return convertToTopicLevel(topicAndLeoMap);
         } catch (Exception e) {
             log.error("Failed to convert log end offset", e);
             return beanList;
         }
+    }
+
+    private List<LogEndOffsetBean> filterLeaderTopicPartition(List<LogEndOffsetBean> logEndOffsetList,
+                                                              Cluster cluster, int currentBrokerId) {
+        return logEndOffsetList.stream()
+                .filter(b -> cluster.partition(new TopicPartition(b.topic, b.partition)).leader().id() == currentBrokerId)
+                .collect(Collectors.toList());
     }
 
     private List<AbstractCollector.MetricBean> convertToTopicLevel(Map<String, Long> topicAndLeoMap) {
@@ -57,7 +78,7 @@ public class LogEndOffsetConverter implements Converter {
         return resultList;
     }
 
-    private Map<String, Long> collectTopicAndLeo(List<LogEndOffsetBean> logEndOffsetList) {
+    private Map<String, Long> collectToTopicAndLeo(List<LogEndOffsetBean> logEndOffsetList) {
         Map<String, Long> topicAndLeoMap = new HashMap<>();
         for (LogEndOffsetBean logEndOffsetBean : logEndOffsetList) {
             if (topicAndLeoMap.containsKey(logEndOffsetBean.topic)) {
@@ -100,9 +121,9 @@ public class LogEndOffsetConverter implements Converter {
 
     private static class LogEndOffsetBean {
         private final String topic;
-        private final long partition;
+        private final int partition;
         private final long leo;
-        private LogEndOffsetBean(String topic, long partition, long leo) {
+        private LogEndOffsetBean(String topic, int partition, long leo) {
             this.topic = topic;
             this.partition = partition;
             this.leo = leo;

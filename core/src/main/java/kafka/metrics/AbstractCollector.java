@@ -2,6 +2,7 @@ package kafka.metrics;
 
 import com.yammer.metrics.core.Metric;
 import com.yammer.metrics.core.MetricName;
+import org.apache.kafka.common.Cluster;
 import org.apache.kafka.common.utils.LogContext;
 import org.slf4j.Logger;
 
@@ -19,11 +20,13 @@ public abstract class AbstractCollector {
 
     private static volatile boolean init = false;
 
-    private static int brokerId = -1;
+    protected static int brokerId = -1;
 
     private static volatile String brokerLabel = null;
 
-    protected static String selfDefPrefix = "self_def_";
+    public static final String selfDefPrefix = "self_def_";
+
+    protected static volatile Cluster cluster = null;
 
     private static final ThreadLocal<Integer> collectMetricsCount = ThreadLocal.withInitial(() -> 0);
 
@@ -141,8 +144,9 @@ public abstract class AbstractCollector {
         return brokerLabel;
     }
 
-    public static void reset() {
+    public static synchronized void reset(Cluster cluster) {
         collectMetricsCount.set(0);
+        AbstractCollector.cluster = cluster;
     }
 
     private static void incrementCounter() {

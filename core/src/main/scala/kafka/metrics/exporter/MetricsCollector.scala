@@ -2,11 +2,14 @@ package kafka.metrics.exporter
 
 import kafka.coordinator.group.GroupMetadataManager
 import kafka.metrics.{AbstractCollector, MetricsBasicCollector, MetricsJMXCollector}
-import kafka.server.ReplicaManager
+import kafka.server.{ReplicaManager, ZkMetadataCache}
+import org.apache.kafka.common.network.ListenerName
 
 class MetricsCollector(private val brokerId: Int,
                        private val replicaManager: ReplicaManager,
-                       private val groupManager: GroupMetadataManager) {
+                       private val groupManager: GroupMetadataManager,
+                       private val metadataCache: ZkMetadataCache,
+                       private val listenerName: ListenerName) {
 
   AbstractCollector.init(brokerId)
 
@@ -18,7 +21,7 @@ class MetricsCollector(private val brokerId: Int,
   )
 
   def collect(): String = {
-    AbstractCollector.reset()
+    AbstractCollector.reset(metadataCache.getClusterMetadata("metrics", listenerName))
 
     val result = new StringBuilder
     collectorArr.foreach(collector => {

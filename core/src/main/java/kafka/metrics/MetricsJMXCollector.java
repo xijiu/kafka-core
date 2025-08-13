@@ -70,7 +70,12 @@ public class MetricsJMXCollector extends AbstractCollector {
             if (!isValidMetricKey(metricKey)) {
                 continue;
             }
-            metricBeans = convertMetricBeanList(metricKey, metricBeans);
+            // 判断当前指标形态是否需要转换
+            Converter converter = findConverter(metricKey);
+            if (converter != null) {
+                metricKey = converter.convertMetricKey();
+                metricBeans = converter.convert(metricBeans, cluster, brokerId);
+            }
 
             MetricBean metricBean = metricBeans.get(0);
             if (metricBean.metric instanceof Meter) {
@@ -85,13 +90,13 @@ public class MetricsJMXCollector extends AbstractCollector {
         }
     }
 
-    private List<MetricBean> convertMetricBeanList(String metricKey, List<MetricBean> metricBeans) {
+    private Converter findConverter(String metricKey) {
         for (Converter converter : CONVERTERS) {
-            if (converter.metricKey().equals(metricKey)) {
-                return converter.convert(metricBeans);
+            if (converter.originMetricKey().equals(metricKey)) {
+                return converter;
             }
         }
-        return metricBeans;
+        return null;
     }
 
     private boolean isValidMetricKey(String metricKey) {
