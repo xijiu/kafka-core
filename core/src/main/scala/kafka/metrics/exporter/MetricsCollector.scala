@@ -3,13 +3,14 @@ package kafka.metrics.exporter
 import kafka.coordinator.group.GroupMetadataManager
 import kafka.metrics.{AbstractCollector, MetricsBasicCollector, MetricsJMXCollector}
 import kafka.server.{ReplicaManager, ZkMetadataCache}
+import kafka.utils.Logging
 import org.apache.kafka.common.network.ListenerName
 
 class MetricsCollector(private val brokerId: Int,
                        private val replicaManager: ReplicaManager,
                        private val groupManager: GroupMetadataManager,
                        private val metadataCache: ZkMetadataCache,
-                       private val listenerName: ListenerName) {
+                       private val listenerName: ListenerName) extends Logging {
 
   AbstractCollector.init(brokerId)
 
@@ -28,7 +29,7 @@ class MetricsCollector(private val brokerId: Int,
       try {
         result.append(collector.collect())
       } catch {
-        case e: Exception => e.printStackTrace()
+        case e: Exception => error("collect error", e)
       }
     })
 
