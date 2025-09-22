@@ -76,6 +76,10 @@ public class MetricsJMXCollector extends AbstractCollector {
                 metricKey = converter.convertMetricKey();
                 metricBeans = converter.convert(metricBeans, cluster, brokerId);
             }
+            // metricBeans在经过convert后，是有可能变成empty的，因此需要加一下判断
+            if (metricBeans == null || metricBeans.isEmpty()) {
+                continue;
+            }
 
             MetricBean metricBean = metricBeans.get(0);
             if (metricBean.metric instanceof Meter) {
