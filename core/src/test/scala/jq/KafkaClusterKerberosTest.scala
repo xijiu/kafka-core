@@ -83,8 +83,8 @@
 //  def main(args: Array[String]): Unit = {
 //    var newArgs = args
 //    if (ToolsUtils.isMac) {
-//      ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/cecloud/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/cluster_instance_inspection")
-//        newArgs = Array("/Users/sean/Documents/cecloud/kafka/kafka-core/config/server.properties")
+//      ToolsUtils.loadLog4jConfigurations("/Users/sean/Documents/xxxxxxx/kafka/kafka-core/core/src/main/resources/log4j.properties", "/Users/sean/kafka/cluster_instance_inspection")
+//        newArgs = Array("/Users/sean/Documents/xxxxxxx/kafka/kafka-core/config/server.properties")
 //    }
 //
 //    try {
@@ -112,8 +112,8 @@
 //          // 尝试disable ZK 的 SASL再尝试运行单机Kafka
 //          serverProps.setProperty(KafkaConfig.ZkEnableSecureAclsProp, "false")
 //          System.setProperty("zookeeper.sasl.client", "false")
-//          System.setProperty("java.security.krb5.conf", "/Users/sean/Documents/cecloud/kafka/kafka-kerberos/aliyun/krb5.conf")
-//					System.setProperty("java.security.auth.login.config", "/Users/sean/Documents/cecloud/kafka/kafka-kerberos/aliyun/kafka-server-jaas.conf")
+//          System.setProperty("java.security.krb5.conf", "/Users/sean/Documents/xxxxxxx/kafka/kafka-kerberos/aliyun/krb5.conf")
+//					System.setProperty("java.security.auth.login.config", "/Users/sean/Documents/xxxxxxx/kafka/kafka-kerberos/aliyun/kafka-server-jaas.conf")
 //          System.setProperty("sun.security.krb5.debug", "true")
 //          System.setProperty("java.security.debug", "gssloginconfig,configfile,logincontext,krb5kdc,spnego")
 //

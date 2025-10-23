@@ -1,4 +1,4 @@
-REPO?=image.cestc.cn/cmq/kafka
+REPO?=image.xxxxx.cn/cmq/kafka
 KAFKA_VERSION:=2.8.2
 SCALA_VERSION:=2.13
 TAG:=${KAFKA_VERSION}-latest

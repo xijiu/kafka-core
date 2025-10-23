@@ -1,2 +1,2 @@
-FROM image.cestc.cn/cmq/jmx-exporter:0.16.1-debian-10-r43
+FROM image.xxxxx.cn/cmq/jmx-exporter:0.16.1-debian-10-r43
 RUN mkdir -p /var/log/zookeeper /opt/zookeeper/conf && chmod -R 7777 /var/log/zookeeper /opt/zookeeper/conf

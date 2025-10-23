@@ -1,6 +1,6 @@
-ARG GLOBAL_BUILD_BASEIMAGE=image.cestc.cn/release/cclinux2209:22.09.2-master-15-1
+ARG GLOBAL_BUILD_BASEIMAGE=image.xxxx.cn/release/cclinux2209:22.09.2-master-15-1
 FROM ${GLOBAL_BUILD_BASEIMAGE}
-LABEL maintainer ="jinmancang <jinmancang@cestc.cn>"
+LABEL maintainer ="jinmancang <jinmancang@xxxx.cn>"
 ARG kafka_version=2.8.2
 ARG scala_version=${SCALA_VERSION:-2.13}
 LABEL maintainer = "Bitnami <containers@bitnami.com>"

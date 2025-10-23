@@ -64,8 +64,8 @@ public class ProducerKerberosTest {
 		props.put("security.protocol", "SASL_PLAINTEXT");
 		props.put("sasl.mechanism", "GSSAPI"); //,SCRAM-SHA-512
 		props.put("sasl.kerberos.service.name", "kafka");
-	    System.setProperty("java.security.krb5.conf", "/Users/sean/Documents/cecloud/kafka/kafka-kerberos/aliyun/krb5.conf");
-		System.setProperty("java.security.auth.login.config", "/Users/sean/Documents/cecloud/kafka/kafka-kerberos/aliyun/kafka-client-jaas.conf");
+	    System.setProperty("java.security.krb5.conf", "/Users/sean/Documents/xxxxxxx/kafka/kafka-kerberos/aliyun/krb5.conf");
+		System.setProperty("java.security.auth.login.config", "/Users/sean/Documents/xxxxxxx/kafka/kafka-kerberos/aliyun/kafka-client-jaas.conf");
         System.setProperty("sun.security.krb5.debug", "true");
         return props;
     }

@@ -1,6 +1,6 @@
-ARG GLOBAL_BUILD_BASEIMAGE=image.cestc.cn/release/cclinux2209:22.09.2-master-15-1
+ARG GLOBAL_BUILD_BASEIMAGE=image.xxxxx.cn/release/cclinux2209:22.09.2-master-15-1
 
-FROM --platform=$TARGETPLATFORM image.cestc.cn/cmq/zookeeper:v230314 as builder
+FROM --platform=$TARGETPLATFORM image.xxxxx.cn/cmq/zookeeper:v230314 as builder
 
 FROM --platform=$TARGETPLATFORM ${GLOBAL_BUILD_BASEIMAGE}
 
